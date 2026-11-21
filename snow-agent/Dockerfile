@@ -1,4 +1,6 @@
-FROM python:3.11-slim
+# Bookworm: Playwright 1.52's --with-deps still installs ttf-unifont, which
+# Debian Trixie (the current python:3.11-slim) no longer ships.
+FROM python:3.11-slim-bookworm
 
 WORKDIR /app
 
