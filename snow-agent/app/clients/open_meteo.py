@@ -137,14 +137,21 @@ class OpenMeteoClient:
             if response.status_code == 200:
                 return response.json()
 
-            if 400 <= response.status_code < 500:
-                # Client errors are not retryable.
+            # Rate limited (429) or server errors (5xx) — retry if attempts remain.
+            if response.status_code == 429 or response.status_code >= 500:
+                if attempt < max_attempts - 1:
+                    retry_after = response.headers.get("Retry-After")
+                    delay = (
+                        float(retry_after)
+                        if retry_after and retry_after.isdigit()
+                        else (2**attempt + random.uniform(0.5, 1.5))
+                    )
+                    await asyncio.sleep(delay)
+                    continue
                 raise OpenMeteoFetchError(resort_id, url, response.status_code)
 
-            # 5xx — retry if attempts remain.
-            if attempt < max_attempts - 1:
-                await asyncio.sleep(2**attempt + random.uniform(0, 1))
-            else:
+            if 400 <= response.status_code < 500:
+                # Other client errors (400, 404, etc.) are not retryable.
                 raise OpenMeteoFetchError(resort_id, url, response.status_code)
 
         # Should never reach here, but satisfy the type checker.

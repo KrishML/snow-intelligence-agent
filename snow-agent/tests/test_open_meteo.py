@@ -22,6 +22,7 @@ Requirements: 7.2, 29.2
 
 from __future__ import annotations
 
+import asyncio
 import re
 import uuid
 from unittest.mock import AsyncMock, patch
@@ -406,3 +407,33 @@ async def test_raises_fetch_error_immediately_on_4xx(
 
     # Only one request was made — 4xx is not retried.
     assert len(httpx_mock.get_requests()) == 1
+
+
+# ---------------------------------------------------------------------------
+# Test 10: Retry on 429 — succeeds on second attempt
+# ---------------------------------------------------------------------------
+
+
+async def test_retry_on_429_succeeds_on_second_attempt(
+    httpx_mock: HTTPXMock,
+) -> None:
+    """HTTP 429 (rate limit) is retried with backoff."""
+    httpx_mock.add_response(url=FORECAST_URL_RE, status_code=429)
+    httpx_mock.add_response(
+        url=FORECAST_URL_RE,
+        json={
+            "hourly": {
+                "time": ["2025-01-10T00:00"],
+                "snow_depth": [0.45],
+                "temperature_2m": [-3.0],
+            }
+        },
+    )
+
+    with patch("asyncio.sleep", new_callable=AsyncMock):
+        async with httpx.AsyncClient() as http_client:
+            client = OpenMeteoClient(http_client=http_client)
+            conditions = await client.get_current_conditions(RESORT_ID, LAT, LON)
+
+    assert conditions.snow_depth_cm == 45.0
+    assert conditions.temperature_c == -3.0
