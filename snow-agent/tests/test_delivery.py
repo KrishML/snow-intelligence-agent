@@ -139,9 +139,9 @@ async def test_delivery_skips_email_when_telegram_fails(delivery_settings):
     score = SimpleNamespace(
         resort_id=resort.id,
         depth_cm=80,
-        score_total=90,
+        score_total=85,
         score_depth=30,
-        score_forecast=30,
+        score_forecast=25,
         score_historical=20,
         score_qualitative=10,
         historical_reliability_pct=85,

@@ -343,7 +343,7 @@ async def test_weekly_run_writes_to_db(test_engine, patched_session_factory) -> 
         )
         scores = score_result.fetchall()
     assert all(row[0] == 17 for row in scores)
-    assert all(row[1] == 30 + 30 + 20 + 17 for row in scores)
+    assert all(row[1] == 30 + 25 + 20 + 17 for row in scores)
 
 
 # ---------------------------------------------------------------------------

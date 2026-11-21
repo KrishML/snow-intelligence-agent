@@ -268,7 +268,13 @@ class WeeklyRunOrchestrator:
                             "snowfall_sum_cm": d.snowfall_sum_cm,
                         }
                         for d in forecast_data.days
-                    ]
+                    ],
+                    "historical": {
+                        "by_year": getattr(reliability, "by_year", {}),
+                        "by_month": getattr(reliability, "by_month", {}),
+                        "total_weekend_days": getattr(reliability, "total_weekend_days", 0),
+                        "matching_days": getattr(reliability, "matching_days", 0),
+                    },
                 },
                 historical_reliability_pct=reliability,
                 score_depth=score_result.score_depth if score_result else None,

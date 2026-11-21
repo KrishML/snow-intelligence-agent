@@ -88,7 +88,7 @@ def score_depth(depth_cm: float, mode: str) -> int:
 
 
 def score_forecast(days: list[DayForecast]) -> int:
-    """Return forecast stability score [0, 30].
+    """Return forecast stability score [0, 25].
 
     Step 1 — detect conditions:
       has_rain  = any day with rain_sum_mm > 0.1
@@ -100,13 +100,13 @@ def score_forecast(days: list[DayForecast]) -> int:
       has_rain AND has_warm → 0
       has_rain only         → 0   (10 - 15, clamped)
       has_warm only         → 5   (15 - 10)
-      is_stable             → 25
+      is_stable             → 20
       else                  → 0
 
     Step 3 — snowfall bonus (only when is_stable and has_snow):
-      base = min(base + 5, 30)
+      base = min(base + 5, 25)
 
-    Step 4 — clamp to [0, 30]
+    Step 4 — clamp to [0, 25]
     """
     has_rain = any(day.rain_sum_mm > 0.1 for day in days)
     has_warm = any(day.temp_max_c > 3.0 for day in days)
@@ -120,14 +120,14 @@ def score_forecast(days: list[DayForecast]) -> int:
     elif has_warm:
         base = max(0, 15 - 10)  # 5
     elif is_stable:
-        base = 25
+        base = 20
     else:
         base = 0
 
     if is_stable and has_snow:
-        base = min(base + 5, 30)
+        base = min(base + 5, 25)
 
-    return max(0, min(30, base))
+    return max(0, min(25, base))
 
 
 def score_historical(reliability_pct: float) -> int:
@@ -140,8 +140,10 @@ def compute_score(input: ScoreInput) -> ScoreResult:
     depth_score = score_depth(input.snow_depth_cm, input.mode)
     forecast_score = score_forecast(input.forecast_days)
     historical_score = score_historical(input.historical_reliability_pct)
-    qualitative_score = input.qualitative_score  # Always 10 in Phase 1
-    total = min(100, depth_score + forecast_score + historical_score + qualitative_score)
+    qualitative_score = input.qualitative_score
+    raw_total = depth_score + forecast_score + historical_score + qualitative_score
+    # Under T1.1, the 4 components sum to at most 100 (30 + 25 + 25 + 20) without relying on a cap
+    total = min(100, max(0, raw_total))
     return ScoreResult(
         score_depth=depth_score,
         score_forecast=forecast_score,

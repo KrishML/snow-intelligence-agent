@@ -316,13 +316,17 @@ def create_chat_tools(
         }
 
     @tool
-    async def get_historical_reliability(resort_id: str) -> dict[str, Any]:
-        """Read five-year weekend reliability from the latest weekly cache."""
+    async def get_historical_reliability(
+        resort_id: str,
+        month: int | None = None,
+    ) -> dict[str, Any]:
+        """Read five-year winter weekend reliability and breakdown for a resort, with optional month (1-12)."""
         resort_uuid = _parse_uuid(resort_id)
         async with AsyncSessionLocal() as session:
             latest_run = await _get_latest_run(session, mode)
             if latest_run is None:
                 return {"available": False}
+            resort = await session.get(Resort, resort_uuid)
             score_result = await session.execute(
                 select(SnowScore).where(
                     SnowScore.weekly_run_id == latest_run.id,
@@ -330,13 +334,25 @@ def create_chat_tools(
                 )
             )
             score = score_result.scalars().first()
-        if score is None:
+        if score is None or resort is None:
             return {"available": False}
-        return {
+
+        forecast_detail = score.forecast_detail or {}
+        historical = forecast_detail.get("historical", {})
+        by_year = historical.get("by_year", {})
+        by_month = historical.get("by_month", {})
+
+        result: dict[str, Any] = {
             "available": True,
+            "resort": resort.name,
             "historical_reliability_pct": score.historical_reliability_pct,
+            "by_year": by_year,
             "weekly_run_id": str(latest_run.id),
         }
+        if month is not None:
+            result["month"] = month
+            result["month_reliability_pct"] = by_month.get(str(month)) or by_month.get(month)
+        return result
 
     @tool
     async def create_plan_artifact(

@@ -264,6 +264,68 @@ async def test_get_historical_reliability_sports_mode(
         )
 
     assert reliability == 80.0
+    assert float(reliability) == 80.0
+    assert reliability.by_year == {2025: 80.0}
+    assert reliability.by_month == {1: 80.0}
+    assert reliability.total_weekend_days == 5
+    assert reliability.matching_days == 4
+
+
+# ---------------------------------------------------------------------------
+# Test 5b: Historical reliability ignores summer and supports month filter
+# ---------------------------------------------------------------------------
+
+
+async def test_get_historical_reliability_ignores_summer_and_supports_month_filter(
+    httpx_mock: HTTPXMock,
+) -> None:
+    """T1.7: Historical reliability filters only winter season (Nov-Mar) and ignores summer."""
+    mock_payload = {
+        "hourly": {
+            "time": [
+                "2024-01-13T12:00",  # Sat -> 0.50 (pass)
+                "2024-01-14T12:00",  # Sun -> 0.60 (pass)
+                "2024-07-13T12:00",  # Sat -> 0.00 (summer, MUST be ignored)
+                "2024-07-14T12:00",  # Sun -> 0.00 (summer, MUST be ignored)
+                "2024-12-14T12:00",  # Sat -> 0.50 (pass)
+                "2024-12-15T12:00",  # Sun -> 0.30 (fail sports)
+                "2025-01-11T12:00",  # Sat -> 0.45 (pass)
+                "2025-01-12T12:00",  # Sun -> 0.20 (fail sports)
+            ],
+            "snow_depth": [
+                0.50,
+                0.60,
+                0.00,
+                0.00,
+                0.50,
+                0.30,
+                0.45,
+                0.20,
+            ],
+        }
+    }
+    httpx_mock.add_response(url=ARCHIVE_URL_RE, json=mock_payload)
+    httpx_mock.add_response(url=ARCHIVE_URL_RE, json=mock_payload)
+
+    async with httpx.AsyncClient() as http_client:
+        client = OpenMeteoClient(http_client=http_client)
+        # All winter weekends (Nov-Mar): 6 days, 4 pass -> 4/6 * 100 = 66.7%
+        overall = await client.get_historical_reliability(
+            RESORT_ID, LAT, LON, mode="sports"
+        )
+        assert round(overall, 1) == 66.7
+        assert overall.total_weekend_days == 6
+        assert overall.matching_days == 4
+        assert overall.by_year == {2024: 75.0, 2025: 50.0}
+        assert overall.by_month == {1: 75.0, 12: 50.0}
+
+        # Filter specifically to January (month=1): 4 weekend days, 3 pass -> 75%
+        january = await client.get_historical_reliability(
+            RESORT_ID, LAT, LON, mode="sports", month=1
+        )
+        assert january == 75.0
+        assert january.total_weekend_days == 4
+        assert january.matching_days == 3
 
 
 # ---------------------------------------------------------------------------

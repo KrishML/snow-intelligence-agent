@@ -36,7 +36,7 @@ class ScoreInput(BaseModel):
 
 class ScoreResult(BaseModel):
     score_depth: int = Field(ge=0, le=30)
-    score_forecast: int = Field(ge=0, le=30)
+    score_forecast: int = Field(ge=0, le=25)
     score_historical: int = Field(ge=0, le=25)
     score_qualitative: int = Field(ge=0, le=20)
     score_total: int = Field(ge=0, le=100)

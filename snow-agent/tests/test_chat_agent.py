@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from langchain_core.messages import AIMessage, AIMessageChunk
@@ -103,6 +104,52 @@ async def test_live_snow_tool_enforces_ten_calls(monkeypatch, resort_factory):
         assert result["snow_depth_cm"] == 60.0
     with pytest.raises(ToolException, match="limit"):
         await live_tool.ainvoke({"resort_id": str(resort.id)})
+
+
+async def test_historical_reliability_tool_returns_breakdown_and_month(monkeypatch, resort_factory):
+    resort = resort_factory.build()
+    run_id = uuid.uuid4()
+    latest_run = SimpleNamespace(id=run_id, mode="sports")
+    score = SimpleNamespace(
+        weekly_run_id=run_id,
+        resort_id=resort.id,
+        historical_reliability_pct=85.0,
+        forecast_detail={
+            "historical": {
+                "by_year": {2024: 80.0, 2025: 90.0},
+                "by_month": {"1": 90.0, "12": 80.0},
+            }
+        },
+    )
+
+    class FakeSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc_val, exc_tb):
+            return None
+
+        async def get(self, model, item_id):
+            return resort
+
+        async def execute(self, query):
+            return SimpleNamespace(scalars=lambda: SimpleNamespace(first=lambda: score))
+
+    monkeypatch.setattr("app.chat.tools.AsyncSessionLocal", FakeSession)
+    monkeypatch.setattr("app.chat.tools._get_latest_run", AsyncMock(return_value=latest_run))
+
+    tools = create_chat_tools("session-id", uuid.uuid4(), {})
+    tool = next(t for t in tools if t.name == "get_historical_reliability")
+
+    result = await tool.ainvoke({"resort_id": str(resort.id)})
+    assert result["available"] is True
+    assert result["resort"] == resort.name
+    assert result["historical_reliability_pct"] == 85.0
+    assert result["by_year"] == {2024: 80.0, 2025: 90.0}
+
+    month_result = await tool.ainvoke({"resort_id": str(resort.id), "month": 1})
+    assert month_result["month"] == 1
+    assert month_result["month_reliability_pct"] == 90.0
 
 
 class FakeMemory:
