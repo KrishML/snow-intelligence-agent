@@ -1,0 +1,75 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Design tokens as space-separated RGB so Tailwind can apply opacity. */
+  --c-canvas: 248 250 252;
+  --c-surface: 255 255 255;
+  --c-surface-muted: 241 245 249;
+  --c-surface-sunken: 226 232 240;
+  --c-line: 226 232 240;
+  --c-line-strong: 203 213 225;
+  --c-ink: 15 23 42;
+  --c-ink-soft: 51 65 85;
+  --c-muted: 71 85 105;
+  --c-on-primary: 255 255 255;
+  --c-primary: 3 105 161;
+  --c-primary-hover: 7 89 133;
+  --c-accent: 2 132 199;
+  --c-link: 7 89 133;
+  --c-focus: 3 105 161;
+  --c-info-soft: 240 249 255;
+  --c-info-line: 125 211 252;
+  --c-info-edge: 186 230 253;
+  --c-info-ink: 12 74 110;
+  --c-danger-soft: 254 242 242;
+  --c-danger-line: 252 165 165;
+  --c-danger-ink: 153 27 27;
+  --c-danger-ink-strong: 127 29 29;
+  --c-danger: 185 28 28;
+  --c-danger-hover: 254 226 226;
+  --c-warning-soft: 255 251 235;
+  --c-warning-soft-strong: 254 243 199;
+  --c-warning-line: 252 211 77;
+  --c-warning-ink: 120 53 15;
+  --c-warning-ink-soft: 146 64 14;
+  --c-success-soft: 209 250 229;
+  --c-success-ink: 6 78 59;
+  --c-chart-snow: 125 211 252;
+  --c-chart-temp: 217 119 6;
+  --c-overlay: 0 0 0;
+}
+
+
+body {
+  @apply bg-canvas text-ink antialiased;
+}
+
+/* A visible focus ring for keyboard users on every interactive element. */
+:focus-visible {
+  outline: 2px solid rgb(var(--c-focus));
+  outline-offset: 2px;
+}
+
+/* Progress bars use the theme colours in every browser engine. */
+progress {
+  appearance: none;
+  height: 0.5rem;
+  border: 0;
+  border-radius: 9999px;
+  overflow: hidden;
+  background: rgb(var(--c-surface-sunken));
+  accent-color: rgb(var(--c-accent));
+}
+progress::-webkit-progress-bar {
+  background: rgb(var(--c-surface-sunken));
+}
+progress::-webkit-progress-value {
+  background: rgb(var(--c-accent));
+  border-radius: 9999px;
+}
+progress::-moz-progress-bar {
+  background: rgb(var(--c-accent));
+  border-radius: 9999px;
+}

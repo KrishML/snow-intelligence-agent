@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, ForeignKey, Index, Integer, Text
+from sqlalchemy import Boolean, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
@@ -31,10 +31,14 @@ class SnowScore(Base):
     resort_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("resorts.id"))
     passed_gate: Mapped[bool] = mapped_column(Boolean, nullable=False)
     gate_failure_reason: Mapped[str | None] = mapped_column(Text)
+    open_run_status: Mapped[str | None] = mapped_column(String(20))
+    score_version: Mapped[str | None] = mapped_column(String(20))
+    elevation_used_m: Mapped[int | None] = mapped_column(Integer)
     depth_cm: Mapped[int | None] = mapped_column(Integer)
     temperature_c: Mapped[float | None] = mapped_column()
     forecast_stable: Mapped[bool | None] = mapped_column(Boolean)
     forecast_detail: Mapped[dict | None] = mapped_column(JSONB)
+    flags: Mapped[dict | None] = mapped_column(JSONB)
     historical_reliability_pct: Mapped[float | None] = mapped_column()
     score_depth: Mapped[int | None] = mapped_column(Integer)
     score_forecast: Mapped[int | None] = mapped_column(Integer)

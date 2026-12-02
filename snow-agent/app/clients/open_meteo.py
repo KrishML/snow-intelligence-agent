@@ -49,6 +49,37 @@ class ForecastData:
     days: list[DayForecast]  # exactly 5 entries
 
 
+WINTER_MONTHS = (11, 12, 1, 2, 3)
+
+
+class ReliabilityReport(float):
+    """Reliability percentage with detailed breakdowns by year and month."""
+
+    by_year: dict[int, float]
+    by_month: dict[int, float]
+    total_weekend_days: int
+    matching_days: int
+
+    def __new__(
+        cls,
+        percentage: float,
+        by_year: dict[int, float] | None = None,
+        by_month: dict[int, float] | None = None,
+        total_weekend_days: int = 0,
+        matching_days: int = 0,
+    ) -> "ReliabilityReport":
+        instance = super().__new__(cls, percentage)
+        instance.by_year = by_year or {}
+        instance.by_month = by_month or {}
+        instance.total_weekend_days = total_weekend_days
+        instance.matching_days = matching_days
+        return instance
+
+    @property
+    def percentage(self) -> float:
+        return float(self)
+
+
 # ---------------------------------------------------------------------------
 # Exception
 # ---------------------------------------------------------------------------
@@ -137,14 +168,21 @@ class OpenMeteoClient:
             if response.status_code == 200:
                 return response.json()
 
-            if 400 <= response.status_code < 500:
-                # Client errors are not retryable.
+            # Rate limited (429) or server errors (5xx) — retry if attempts remain.
+            if response.status_code == 429 or response.status_code >= 500:
+                if attempt < max_attempts - 1:
+                    retry_after = response.headers.get("Retry-After")
+                    delay = (
+                        float(retry_after)
+                        if retry_after and retry_after.isdigit()
+                        else (2**attempt + random.uniform(0.5, 1.5))
+                    )
+                    await asyncio.sleep(delay)
+                    continue
                 raise OpenMeteoFetchError(resort_id, url, response.status_code)
 
-            # 5xx — retry if attempts remain.
-            if attempt < max_attempts - 1:
-                await asyncio.sleep(2**attempt + random.uniform(0, 1))
-            else:
+            if 400 <= response.status_code < 500:
+                # Other client errors (400, 404, etc.) are not retryable.
                 raise OpenMeteoFetchError(resort_id, url, response.status_code)
 
         # Should never reach here, but satisfy the type checker.
@@ -159,6 +197,7 @@ class OpenMeteoClient:
         resort_id: uuid.UUID,
         lat: float,
         lon: float,
+        elevation: int | None = None,
     ) -> ResortConditions:
         """Return the most recent non-null snow depth (in cm) and its
         corresponding temperature for *resort_id*.
@@ -175,6 +214,8 @@ class OpenMeteoClient:
             "hourly": "snow_depth,temperature_2m",
             "forecast_days": 1,
         }
+        if elevation is not None:
+            params["elevation"] = elevation
 
         async with self._sem:
             data = await self._fetch_with_retry(
@@ -213,6 +254,7 @@ class OpenMeteoClient:
         resort_id: uuid.UUID,
         lat: float,
         lon: float,
+        elevation: int | None = None,
     ) -> ForecastData:
         """Return a 5-day daily forecast for *resort_id*.
 
@@ -226,6 +268,8 @@ class OpenMeteoClient:
             "daily": "temperature_2m_max,rain_sum,snowfall_sum",
             "forecast_days": 5,
         }
+        if elevation is not None:
+            params["elevation"] = elevation
 
         async with self._sem:
             data = await self._fetch_with_retry(
@@ -257,19 +301,20 @@ class OpenMeteoClient:
         lat: float,
         lon: float,
         mode: Literal["sports", "tourism"],
-    ) -> float:
-        """Return the percentage of weekend days in the last 5 years where
-        snow depth met the mode-appropriate threshold.
+        month: int | None = None,
+        elevation: int | None = None,
+    ) -> ReliabilityReport:
+        """Return the percentage of weekend days in the winter season (Nov–Mar)
+        over the last 5 years where snow depth met the mode-appropriate threshold.
 
-        Calls ``GET /v1/archive`` with ``hourly=snow_depth`` (snow_depth is
-        not available as a daily variable in the archive API) over the date
-        range ``[today - 5*365 days, yesterday]``.  For each day the noon
-        (T12:00) hourly reading is used as the representative depth.  Filters
-        to Saturday (weekday 5) and Sunday (weekday 6) before computing the
-        reliability percentage.
+        Calls ``GET /v1/archive`` with ``hourly=snow_depth`` over the date
+        range ``[today - 5*365 days, yesterday]``. For each day the noon
+        (T12:00) hourly reading is used as the representative depth. Filters
+        to Saturday (5) and Sunday (6) within the winter season (November to March)
+        or the requested specific ``month``.
 
-        Returns a float in [0.0, 100.0].  Returns 0.0 if no weekend dates
-        were found in the archive response.
+        Returns a :class:`ReliabilityReport` (subclass of float) with
+        overall percentage and breakdowns by year and month.
         """
         today = date.today()
         start_date = today - timedelta(days=settings.historical_years * 365)
@@ -282,6 +327,8 @@ class OpenMeteoClient:
             "start_date": start_date.isoformat(),
             "end_date": end_date.isoformat(),
         }
+        if elevation is not None:
+            params["elevation"] = elevation
 
         async with self._sem:
             data = await self._fetch_with_retry(
@@ -306,18 +353,48 @@ class OpenMeteoClient:
         else:
             threshold_m = settings.tourism_depth_gate_cm / 100  # 0.15 m
 
+        target_months = (month,) if month is not None else WINTER_MONTHS
+
         total_weekend_days = 0
         matching_days = 0
+        by_year_total: dict[int, int] = {}
+        by_year_matching: dict[int, int] = {}
+        by_month_total: dict[int, int] = {}
+        by_month_matching: dict[int, int] = {}
 
         for day, depth in noon_depth.items():
             if day.weekday() not in (5, 6):  # 5=Saturday, 6=Sunday
                 continue
+            if day.month not in target_months:
+                continue
+
+            year = day.year
+            m = day.month
 
             total_weekend_days += 1
+            by_year_total[year] = by_year_total.get(year, 0) + 1
+            by_month_total[m] = by_month_total.get(m, 0) + 1
+
             if depth is not None and depth >= threshold_m:
                 matching_days += 1
+                by_year_matching[year] = by_year_matching.get(year, 0) + 1
+                by_month_matching[m] = by_month_matching.get(m, 0) + 1
 
-        if total_weekend_days == 0:
-            return 0.0
+        overall_pct = (matching_days / total_weekend_days * 100) if total_weekend_days > 0 else 0.0
 
-        return (matching_days / total_weekend_days) * 100
+        by_year = {
+            yr: round((by_year_matching.get(yr, 0) / tot) * 100, 1)
+            for yr, tot in sorted(by_year_total.items())
+        }
+        by_month = {
+            mo: round((by_month_matching.get(mo, 0) / tot) * 100, 1)
+            for mo, tot in sorted(by_month_total.items())
+        }
+
+        return ReliabilityReport(
+            overall_pct,
+            by_year=by_year,
+            by_month=by_month,
+            total_weekend_days=total_weekend_days,
+            matching_days=matching_days,
+        )

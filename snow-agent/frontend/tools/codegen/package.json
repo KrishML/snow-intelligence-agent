@@ -1,0 +1,13 @@
+{
+  "name": "snow-agent-codegen",
+  "private": true,
+  "description": "Isolated from the app because openapi-typescript needs the TypeScript 5 JS API, which TypeScript 7 does not ship.",
+  "scripts": {
+    "gen": "openapi-typescript ../../openapi.json -o ../../src/api/schema.d.ts",
+    "check": "openapi-typescript ../../openapi.json -o /tmp/snow-schema-check.d.ts && diff -q /tmp/snow-schema-check.d.ts ../../src/api/schema.d.ts"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.9.1",
+    "typescript": "^5.9.2"
+  }
+}

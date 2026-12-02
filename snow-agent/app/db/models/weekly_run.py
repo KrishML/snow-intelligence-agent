@@ -28,6 +28,7 @@ class WeeklyRun(Base):
     resorts_checked: Mapped[int | None] = mapped_column(Integer)
     resorts_passed: Mapped[int | None] = mapped_column(Integer)
     error_log: Mapped[dict | None] = mapped_column(JSONB)
+    source_health: Mapped[dict | None] = mapped_column(JSONB)
     started_at: Mapped[datetime] = mapped_column(server_default=func.now())
     completed_at: Mapped[datetime | None] = mapped_column()
 

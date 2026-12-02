@@ -93,12 +93,11 @@ def test_score_total_invariant(
         )
     )
 
-    expected_total = min(
-        100,
+    expected_total = (
         result.score_depth
         + result.score_forecast
         + result.score_historical
-        + result.score_qualitative,
+        + result.score_qualitative
     )
 
     assert result.score_total == expected_total
@@ -158,16 +157,14 @@ def test_depth_score_lookup(mode: str, depth: float) -> None:
 def test_forecast_score_bounds_and_priority(forecast: list[DayForecast]) -> None:
     """
     Property 7: For any 5-day forecast, score_forecast SHALL:
-    - return a value in [0, 30]
+    - return a value in [0, 25]
     - when negative conditions (rain > 0.1mm OR temp > 3.0°C) are present,
       score SHALL never exceed 15
-
-    Validates: Requirement 9.4
     """
     result = score_forecast(forecast)
 
-    # Always within [0, 30]
-    assert 0 <= result <= 30
+    # Always within [0, 25]
+    assert 0 <= result <= 25
 
     has_rain = any(d.rain_sum_mm > 0.1 for d in forecast)
     has_warm = any(d.temp_max_c > 3.0 for d in forecast)
@@ -224,34 +221,33 @@ def test_score_components_sum_correctly() -> None:
     """
     Spec test case: Known inputs produce components that sum correctly to total.
 
-    Uses sports mode, 60cm depth (→30), stable+snow forecast (→30),
+    Uses sports mode, 60cm depth (→30), stable+snow forecast (→25),
     80% historical (→20), qualitative placeholder (→10).
-    Expected total = min(100, 30+30+20+10) = 90.
+    Expected total = 30 + 25 + 20 + 10 = 85.
     """
     result = compute_score(
         ScoreInput(
             mode="sports",
             snow_depth_cm=60.0,
-            forecast_days=_make_forecast(snowfall_cm=5.0),  # stable + snow → 30
+            forecast_days=_make_forecast(snowfall_cm=5.0),  # stable + snow → 25
             historical_reliability_pct=80.0,
             qualitative_score=10,
         )
     )
 
     assert result.score_depth == 30
-    assert result.score_forecast == 30
+    assert result.score_forecast == 25
     assert result.score_historical == 20
     assert result.score_qualitative == 10
-    assert result.score_total == 90
-    assert result.score_total == min(100, result.score_depth + result.score_forecast + result.score_historical + result.score_qualitative)
+    assert result.score_total == 85
+    assert result.score_total == result.score_depth + result.score_forecast + result.score_historical + result.score_qualitative
 
 
-def test_score_components_cap_at_100() -> None:
+def test_best_inputs_give_exactly_100_uncapped() -> None:
     """
-    Spec test case: Scores that would exceed 100 are capped at exactly 100.
-
-    Uses sports mode, 60cm (→30), stable+snow (→30), 100% historical (→25),
-    qualitative 20 (→20): raw sum = 105, capped to 100.
+    T1.1 property: The best possible inputs produce exactly 100 points uncapped:
+    Depth (30) + Forecast (25) + Historical (25) + Qualitative (20) = 100.
+    No valid inputs produce an uncapped sum greater than 100.
     """
     result = compute_score(
         ScoreInput(
@@ -263,8 +259,12 @@ def test_score_components_cap_at_100() -> None:
         )
     )
 
+    assert result.score_depth == 30
+    assert result.score_forecast == 25
+    assert result.score_historical == 25
+    assert result.score_qualitative == 20
     raw_sum = result.score_depth + result.score_forecast + result.score_historical + result.score_qualitative
-    assert raw_sum > 100  # confirm it would exceed without cap
+    assert raw_sum == 100
     assert result.score_total == 100
 
 
