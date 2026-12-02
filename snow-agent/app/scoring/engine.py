@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from app.scoring import config as sc
 from app.scoring.schemas import (
     DayForecast,
     GateInput,
@@ -20,41 +21,74 @@ def apply_gate(input: GateInput) -> GateResult:
     """Apply mode-specific exclusion gates in priority order.
 
     Priority:
-    1. Snow depth below mode threshold   → depth_below_threshold
-    2. Sports mode with no open run      → no_open_run  (only when explicitly False)
-    3. Rain in 5-day forecast            → rain_in_forecast
-    4. Warm temperature in 5-day forecast → warm_temperature_forecast
+    1. Outside season window             → outside_season
+    2. Snow depth below mode threshold   → depth_below_threshold
+    3. Sports mode with no open run      → no_open_run (status == 'closed')
+    4. Rain in 5-day forecast            → rain_in_forecast
+    5. Warm temperature in 5-day forecast → warm_temperature_forecast
 
     Returns immediately on the first failing condition.
+    Collects near-miss flags and penalties if gates pass.
     """
-    # 1. Depth gate
+    flags: list[str] = []
+    penalty: int = 0
+
+    # 1. Season window gate (T1.4)
+    if input.as_of_date is not None or input.season_open is not None or input.season_close is not None:
+        check_date = input.as_of_date or (input.forecast_days[0].date if input.forecast_days else None)
+        if check_date is not None and not sc.is_within_season(check_date, input.season_open, input.season_close):
+            return GateResult(passed=False, reason="outside_season", open_run_status=input.open_run_status)
+
+    # 2. Depth gate
     threshold = (
         settings.sports_depth_gate_cm
         if input.mode == "sports"
         else settings.tourism_depth_gate_cm
     )
     if input.snow_depth_cm < threshold:
-        return GateResult(passed=False, reason="depth_below_threshold")
+        return GateResult(passed=False, reason="depth_below_threshold", open_run_status=input.open_run_status)
 
-    # 2. Open run gate (sports only; None = unknown → skip)
-    if input.mode == "sports" and input.has_open_run is False:
-        return GateResult(passed=False, reason="no_open_run")
+    # 3. Open run gate (sports only, T1.3)
+    open_run_status = input.open_run_status
+    if input.has_open_run is False or open_run_status == "closed":
+        open_run_status = "closed"
+        if input.mode == "sports":
+            return GateResult(passed=False, reason="no_open_run", open_run_status="closed")
+    elif input.has_open_run is True or open_run_status == "open":
+        open_run_status = "open"
+    else:
+        open_run_status = "unknown"
+        if input.mode == "sports":
+            flags.append("unknown_open_run")
+            penalty += sc.UNKNOWN_RUN_PENALTY
 
-    # 3. Rain forecast gate
-    if any(
-        day.rain_sum_mm > settings.forecast_rain_exclude_threshold_mm
-        for day in input.forecast_days
-    ):
-        return GateResult(passed=False, reason="rain_in_forecast")
+    # 4. Rain forecast gate
+    rain_threshold = settings.forecast_rain_exclude_threshold_mm
+    if any(day.rain_sum_mm > rain_threshold for day in input.forecast_days):
+        return GateResult(passed=False, reason="rain_in_forecast", open_run_status=open_run_status)
 
-    # 4. Warm temperature gate
-    if any(
-        day.temp_max_c > settings.forecast_temp_exclude_threshold_c
-        for day in input.forecast_days
-    ):
-        return GateResult(passed=False, reason="warm_temperature_forecast")
+    for day in input.forecast_days:
+        if max(0.0, rain_threshold - sc.NEAR_MISS_RAIN_DELTA_MM) <= day.rain_sum_mm <= rain_threshold and day.rain_sum_mm > 0:
+            if "near_miss_rain" not in flags:
+                flags.append("near_miss_rain")
 
-    return GateResult(passed=True, reason=None)
+    # 5. Warm temperature gate
+    temp_threshold = settings.forecast_temp_exclude_threshold_c
+    if any(day.temp_max_c > temp_threshold for day in input.forecast_days):
+        return GateResult(passed=False, reason="warm_temperature_forecast", open_run_status=open_run_status)
+
+    for day in input.forecast_days:
+        if (temp_threshold - sc.NEAR_MISS_TEMP_DELTA_C) <= day.temp_max_c <= temp_threshold:
+            if "near_miss_temp" not in flags:
+                flags.append("near_miss_temp")
+
+    return GateResult(
+        passed=True,
+        reason=None,
+        open_run_status=open_run_status,
+        flags=flags,
+        score_penalty=penalty,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -142,9 +176,13 @@ def compute_score(input: ScoreInput) -> ScoreResult:
     historical_score = score_historical(input.historical_reliability_pct)
     qualitative_score = input.qualitative_score
     raw_total = depth_score + forecast_score + historical_score + qualitative_score
-    # Under T1.1, the 4 components sum to at most 100 (30 + 25 + 25 + 20) without relying on a cap
-    total = min(100, max(0, raw_total))
+    penalised_total = raw_total - input.score_penalty
+    total = max(0, min(100, penalised_total))
     return ScoreResult(
+        score_version=input.score_version or sc.SCORE_VERSION,
+        elevation_used_m=input.elevation_used_m,
+        open_run_status=input.open_run_status,
+        flags=input.flags,
         score_depth=depth_score,
         score_forecast=forecast_score,
         score_historical=historical_score,

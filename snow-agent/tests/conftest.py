@@ -72,6 +72,10 @@ _resorts = Table(
     Column("longitude", Float, nullable=False),
     Column("altitude_base_m", Integer, nullable=False),
     Column("altitude_peak_m", Integer),
+    Column("mid_altitude_m", Integer),
+    Column("village_altitude_m", Integer),
+    Column("season_open", String(10)),
+    Column("season_close", String(10)),
     Column("mode", String(20), nullable=False),
     Column("nearest_airports", Text, nullable=False),  # ARRAY(String) → Text
     Column("piste_count", Integer),
@@ -92,6 +96,7 @@ _weekly_runs = Table(
     Column("resorts_checked", Integer),
     Column("resorts_passed", Integer),
     Column("error_log", Text),  # JSONB → Text
+    Column("source_health", Text),  # JSONB → Text
     Column("started_at", Text),
     Column("completed_at", Text),
     CheckConstraint(
@@ -107,10 +112,14 @@ _snow_scores = Table(
     Column("resort_id", Text, ForeignKey("resorts.id"), nullable=False),
     Column("passed_gate", Boolean, nullable=False),
     Column("gate_failure_reason", Text),
+    Column("open_run_status", String(20)),
+    Column("score_version", String(20)),
+    Column("elevation_used_m", Integer),
     Column("depth_cm", Integer),
     Column("temperature_c", Float),
     Column("forecast_stable", Boolean),
     Column("forecast_detail", Text),  # JSONB → Text
+    Column("flags", Text),  # JSONB → Text
     Column("historical_reliability_pct", Float),
     Column("score_depth", Integer),
     Column("score_forecast", Integer),

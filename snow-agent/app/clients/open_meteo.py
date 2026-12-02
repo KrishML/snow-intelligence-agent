@@ -197,6 +197,7 @@ class OpenMeteoClient:
         resort_id: uuid.UUID,
         lat: float,
         lon: float,
+        elevation: int | None = None,
     ) -> ResortConditions:
         """Return the most recent non-null snow depth (in cm) and its
         corresponding temperature for *resort_id*.
@@ -213,6 +214,8 @@ class OpenMeteoClient:
             "hourly": "snow_depth,temperature_2m",
             "forecast_days": 1,
         }
+        if elevation is not None:
+            params["elevation"] = elevation
 
         async with self._sem:
             data = await self._fetch_with_retry(
@@ -251,6 +254,7 @@ class OpenMeteoClient:
         resort_id: uuid.UUID,
         lat: float,
         lon: float,
+        elevation: int | None = None,
     ) -> ForecastData:
         """Return a 5-day daily forecast for *resort_id*.
 
@@ -264,6 +268,8 @@ class OpenMeteoClient:
             "daily": "temperature_2m_max,rain_sum,snowfall_sum",
             "forecast_days": 5,
         }
+        if elevation is not None:
+            params["elevation"] = elevation
 
         async with self._sem:
             data = await self._fetch_with_retry(
@@ -296,6 +302,7 @@ class OpenMeteoClient:
         lon: float,
         mode: Literal["sports", "tourism"],
         month: int | None = None,
+        elevation: int | None = None,
     ) -> ReliabilityReport:
         """Return the percentage of weekend days in the winter season (Nov–Mar)
         over the last 5 years where snow depth met the mode-appropriate threshold.
@@ -320,6 +327,8 @@ class OpenMeteoClient:
             "start_date": start_date.isoformat(),
             "end_date": end_date.isoformat(),
         }
+        if elevation is not None:
+            params["elevation"] = elevation
 
         async with self._sem:
             data = await self._fetch_with_retry(

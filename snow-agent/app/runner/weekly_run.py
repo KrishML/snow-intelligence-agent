@@ -35,6 +35,7 @@ from app.db.models.snow_score import SnowScore
 from app.db.models.weekly_run import WeeklyRun
 from app.db.session import AsyncSessionLocal
 from app.delivery.service import DeliveryService
+from app.scoring.config import SCORE_VERSION
 from app.scoring.qualitative import QualitativeResult, QualitativeSignalScorer
 from app.scoring.engine import apply_gate, compute_score
 from app.scoring.schemas import DayForecast, GateInput, ScoreInput
@@ -46,6 +47,17 @@ logger = logging.getLogger(__name__)
 
 WEBCAM_TOP_N = 10
 RUN_DURATION_TARGET_SECONDS = 30 * 60
+
+
+def _target_elevation(resort: Resort, mode: str) -> int:
+    """Return the representative elevation (metres) for weather queries."""
+    if mode == "sports":
+        if resort.mid_altitude_m:
+            return resort.mid_altitude_m
+        base = resort.altitude_base_m or 1000
+        peak = resort.altitude_peak_m or base
+        return int(base + 0.5 * (peak - base))
+    return resort.village_altitude_m or resort.altitude_base_m or 1000
 
 
 class WeeklyRunOrchestrator:
@@ -160,7 +172,7 @@ class WeeklyRunOrchestrator:
         sem = asyncio.Semaphore(settings.open_meteo_concurrency)
         error_log: dict[str, str] = {}
         fetch_results: dict[
-            uuid.UUID, tuple[ResortConditions, ForecastData, float]
+            uuid.UUID, tuple[ResortConditions, ForecastData, float, int]
         ] = {}
 
         async with OpenMeteoClient(semaphore=sem) as client:
@@ -169,19 +181,20 @@ class WeeklyRunOrchestrator:
                 resort: Resort,
             ) -> tuple[
                 uuid.UUID,
-                tuple[ResortConditions, ForecastData, float] | OpenMeteoFetchError,
+                tuple[ResortConditions, ForecastData, float, int] | OpenMeteoFetchError,
             ]:
+                elevation = _target_elevation(resort, mode)
                 try:
                     conditions = await client.get_current_conditions(
-                        resort.id, resort.latitude, resort.longitude
+                        resort.id, resort.latitude, resort.longitude, elevation=elevation
                     )
                     forecast = await client.get_5day_forecast(
-                        resort.id, resort.latitude, resort.longitude
+                        resort.id, resort.latitude, resort.longitude, elevation=elevation
                     )
                     reliability = await client.get_historical_reliability(
-                        resort.id, resort.latitude, resort.longitude, mode
+                        resort.id, resort.latitude, resort.longitude, mode, elevation=elevation
                     )
-                    return resort.id, (conditions, forecast, reliability)
+                    return resort.id, (conditions, forecast, reliability, elevation)
                 except OpenMeteoFetchError as exc:
                     return resort.id, exc
 
@@ -209,7 +222,7 @@ class WeeklyRunOrchestrator:
         resort_map: dict[uuid.UUID, Resort] = {r.id: r for r in resorts}
         snow_scores: list[SnowScore] = []
 
-        for resort_id, (conditions, forecast_data, reliability) in fetch_results.items():
+        for resort_id, (conditions, forecast_data, reliability, elevation) in fetch_results.items():
             resort = resort_map[resort_id]
 
             # Convert client DayForecast → scoring schema DayForecast
@@ -227,7 +240,11 @@ class WeeklyRunOrchestrator:
                 GateInput(
                     mode=mode,
                     snow_depth_cm=conditions.snow_depth_cm,
-                    has_open_run=None,  # Phase 1: unknown
+                    has_open_run=None,
+                    open_run_status="unknown",
+                    season_open=resort.season_open,
+                    season_close=resort.season_close,
+                    as_of_date=date.today(),
                     forecast_days=scoring_days,
                 )
             )
@@ -241,6 +258,11 @@ class WeeklyRunOrchestrator:
                         forecast_days=scoring_days,
                         historical_reliability_pct=reliability,
                         qualitative_score=10,  # Phase 1 neutral placeholder
+                        score_version=SCORE_VERSION,
+                        elevation_used_m=elevation,
+                        open_run_status=gate_result.open_run_status,
+                        flags=gate_result.flags,
+                        score_penalty=gate_result.score_penalty,
                     )
                 )
 
@@ -256,6 +278,10 @@ class WeeklyRunOrchestrator:
                 resort_id=resort_id,
                 passed_gate=gate_result.passed,
                 gate_failure_reason=gate_result.reason,
+                open_run_status=gate_result.open_run_status,
+                score_version=SCORE_VERSION,
+                elevation_used_m=elevation,
+                flags={"flags": gate_result.flags, "score_penalty": gate_result.score_penalty} if gate_result.flags else None,
                 depth_cm=int(conditions.snow_depth_cm) if conditions.snow_depth_cm is not None else None,
                 temperature_c=conditions.temperature_c,
                 forecast_stable=forecast_stable,

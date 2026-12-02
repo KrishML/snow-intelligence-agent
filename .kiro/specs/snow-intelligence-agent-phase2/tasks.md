@@ -34,7 +34,7 @@ The tasks follow the extended weekly run flow: database schema first, then new s
     - Implement `app/db/models/embeddings.py` with all four pgvector ORM models using `pgvector.sqlalchemy.Vector(1536)`
     - _Requirements: 15.1, 15.2, 15.3, 15.4_
 
-  - [~]* 2.3 Write smoke tests for Phase 2 schema
+  - [x]* 2.3 Write smoke tests for Phase 2 schema
     - Apply `alembic upgrade head` against test DB and assert all Phase 2 tables exist
     - Assert CHECK constraints reject invalid `source_type`, `sentiment`, `classification`, and `status` values
     - Assert pgvector extension is enabled and `vector(1536)` columns are queryable with the `<=>` operator
@@ -92,7 +92,7 @@ The tasks follow the extended weekly run flow: database schema first, then new s
     - Call `openai_client.embed(result.summary)` → write `ResortKnowledgeEmbedding` record with `resort_id`, `season=current_season()`, and the embedding vector
     - _Requirements: 10.5, 10.6_
 
-  - [-]* 5.4 Write property test for qualitative DB write completeness
+  - [x]* 5.4 Write property test for qualitative DB write completeness
     - **Property 2: Qualitative DB Write Completeness** — generate resort lists of size N (1–30) with all external calls mocked; after `QualitativeSignalScorer` processes all N resorts, assert exactly N `qualitative_signals` records exist for that `weekly_run_id`
     - **Validates: Requirements 10.5**
 
@@ -113,7 +113,7 @@ The tasks follow the extended weekly run flow: database schema first, then new s
     - Write `WebcamSnapshot` ORM record to `webcam_snapshots` for every resort processed (including `camera_offline` cases)
     - _Requirements: 11.4, 11.5_
 
-  - [~]* 7.3 Write property tests for webcam classifier
+  - [x]* 7.3 Write property tests for webcam classifier
     - Implement `tests/test_webcam.py` with `@given` / `@settings(max_examples=200, deadline=None)`
     - **Property 3: Webcam Snapshot DB Write Completeness** — generate resort lists with mixed NULL/non-NULL webcam URLs; mock Playwright and GPT-4o vision; assert exactly N records written (one per resort) with `camera_offline` for NULL URLs
     - **Property 4: Webcam Bonus/Penalty Bounds and Correctness** — generate base scores ∈ [0, 20] and all four classifications; assert result ∈ [0, 20] and matches the exact formula
@@ -129,7 +129,7 @@ The tasks follow the extended weekly run flow: database schema first, then new s
     - Step 8: trigger delivery event (implemented in task 12)
     - _Requirements: 10.1–10.8, 11.1–11.5_
 
-  - [~]* 8.2 Write integration test for extended weekly run orchestrator
+  - [x]* 8.2 Write integration test for extended weekly run orchestrator
     - Mock Open-Meteo, praw, feedparser, OpenAI, and Playwright; run `WeeklyRunOrchestrator.run()` end-to-end
     - Assert `snow_scores.score_qualitative` is no longer hardcoded to 10 for all resorts
     - Assert `qualitative_signals` records exist for each passing resort
@@ -138,7 +138,7 @@ The tasks follow the extended weekly run flow: database schema first, then new s
     - _Requirements: 10.5, 11.4_
     - End-to-end behavior was exercised against temporary PostgreSQL; a repeatable automated integration test remains.
 
-- [~] 9. Memory System
+- [x] 9. Memory System
   - [x] 9.1 Implement `MemorySystem.retrieve_context()`
     - Embed `query_text` using `openai_client.embed()` → 1536-dim vector
     - Execute 4 parallel pgvector cosine similarity queries using SQLAlchemy async raw SQL with the `<=>` operator
@@ -147,7 +147,7 @@ The tasks follow the extended weekly run flow: database schema first, then new s
     - Return empty string (not an error) if no embeddings exist yet
     - _Requirements: 13.1, 13.2_
 
-  - [~]* 9.2 Write property tests for memory retrieval
+  - [x]* 9.2 Write property tests for memory retrieval
     - Implement `tests/test_memory.py` with `@given` / `@settings(max_examples=100, deadline=None)` against a real PostgreSQL test DB with pgvector extension
     - **Property 6: Memory Retrieval Count Bounds** — populate embedding store with K random embeddings (K varies 0–20); query with max M; assert returned count == min(K, M) and results are ordered by similarity
     - **Validates: Requirements 13.1**
@@ -159,13 +159,13 @@ The tasks follow the extended weekly run flow: database schema first, then new s
     - Write one `SessionSummaryEmbedding` record per session end
     - _Requirements: 13.3, 13.4, 13.5, 13.6_
 
-  - [~]* 9.4 Write property tests for preference deduplication and round-trip
+  - [x]* 9.4 Write property tests for preference deduplication and round-trip
     - **Property 7: Preference Deduplication Idempotence** — for any preference text already written, writing the same text again should not change the count of that user's preference embeddings
     - **Property 8: Preference Embedding Round-Trip** — for any preference text written, querying with the original text embedding should return that record as rank-1 result
     - **Validates: Requirements 13.5, 13.7**
     - Focused unit tests and PostgreSQL memory write/retrieval checks pass; generated deduplication and round-trip property tests remain.
 
-- [~] 10. LangGraph Chat Agent
+- [x] 10. LangGraph Chat Agent
   - [x] 10.1 Implement LangGraph `StateGraph` and tool registry (`app/chat/agent.py`)
     - Define `AgentState` extending `MessagesState` with `session_id`, `user_id`, `memory_context`, `live_calls_remaining=10`, `plan_artifact_created=False`
     - Create `StateGraph(AgentState)` with `agent_node` (GPT-4o + bound tools) and `tools_node` (LangGraph `ToolNode`)
@@ -174,7 +174,7 @@ The tasks follow the extended weekly run flow: database schema first, then new s
     - Add startup assertion: `assert len(graph.get_tools()) == 7, "Unexpected tool count"` — raises `RuntimeError` if violated
     - _Requirements: 12.1, 12.2_
 
-  - [~] 10.2 Implement all 7 Chat_Agent tools (`app/chat/tools.py`)
+  - [ ] 10.2 Implement all 7 Chat_Agent tools (`app/chat/tools.py`)
     - `filter_results`: async function querying `snow_scores JOIN resorts` with optional filters (min_depth, country, min_score, altitude_range)
     - `fetch_live_snow`: async function calling `OpenMeteoClient.get_current_conditions()` + `get_5day_forecast()`; decrements `state.live_calls_remaining`; raises `ToolError("Rate limit reached")` if `live_calls_remaining <= 0`
     - `fetch_webcam`: async function returning latest `WebcamSnapshot` for resort; on no cache, calls `WebcamClassifier.classify()` live

@@ -68,10 +68,20 @@ async def seed() -> None:
         existing_resorts = {(r.name, r.country): r for r in existing_rows.scalars()}
         existing: set[tuple[str, str]] = set(existing_resorts)
 
-        # Backfill webcam URLs on resorts seeded before the curation file had them.
+        # Backfill webcam URLs and elevation/season fields on resorts seeded before this schema.
         for (name, _country), resort in existing_resorts.items():
             if not resort.webcam_url and name in webcam_urls:
                 resort.webcam_url = webcam_urls[name]
+            base = resort.altitude_base_m or 1000
+            peak = resort.altitude_peak_m or base
+            if resort.mid_altitude_m is None:
+                resort.mid_altitude_m = int(base + 0.5 * (peak - base))
+            if resort.village_altitude_m is None:
+                resort.village_altitude_m = base
+            if resort.season_open is None:
+                resort.season_open = "11-15"
+            if resort.season_close is None:
+                resort.season_close = "04-30"
 
         # ── Build insert list ────────────────────────────────────────────────
         to_insert: list[Resort] = []
@@ -83,6 +93,10 @@ async def seed() -> None:
                 skipped += 1
                 continue
 
+            base = rec["altitude_base_m"]
+            peak = rec.get("altitude_peak_m") or base
+            mid = int(base + 0.5 * (peak - base))
+
             resort = Resort(
                 id=uuid.uuid4(),
                 name=rec["name"],
@@ -90,8 +104,12 @@ async def seed() -> None:
                 region=rec.get("region"),
                 latitude=rec["latitude"],
                 longitude=rec["longitude"],
-                altitude_base_m=rec["altitude_base_m"],
+                altitude_base_m=base,
                 altitude_peak_m=rec.get("altitude_peak_m"),
+                mid_altitude_m=mid,
+                village_altitude_m=base,
+                season_open="11-15",
+                season_close="04-30",
                 mode=rec["mode"],
                 nearest_airports=rec["nearest_airports"],
                 piste_count=rec.get("piste_count"),

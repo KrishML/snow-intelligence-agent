@@ -201,6 +201,11 @@
         "executionId": "84da3f7e-2c47-4f1c-b161-3572470b42e6",
         "chatSessionId": "sess_703efb25-594e-4aa9-8213-5d3689fadcd4",
         "timestamp": 1793808707805
+      },
+      {
+        "executionId": "6d4305a6-cf56-4580-bebf-fdf47bee1735",
+        "chatSessionId": "sess_703efb25-594e-4aa9-8213-5d3689fadcd4",
+        "timestamp": 1796171115932
       }
     ],
     "10.3 Implement `ChatSession` lifecycle manager (`app/chat/session.py`)": [
@@ -276,6 +281,11 @@
         "executionId": "84da3f7e-2c47-4f1c-b161-3572470b42e6",
         "chatSessionId": "sess_703efb25-594e-4aa9-8213-5d3689fadcd4",
         "timestamp": 1793810402300
+      },
+      {
+        "executionId": "6d4305a6-cf56-4580-bebf-fdf47bee1735",
+        "chatSessionId": "sess_703efb25-594e-4aa9-8213-5d3689fadcd4",
+        "timestamp": 1796171096306
       }
     ],
     "3.2 Write integration tests for OpenAI client": [
@@ -333,6 +343,53 @@
         "executionId": "84da3f7e-2c47-4f1c-b161-3572470b42e6",
         "chatSessionId": "sess_703efb25-594e-4aa9-8213-5d3689fadcd4",
         "timestamp": 1793812542810
+      },
+      {
+        "executionId": "6d4305a6-cf56-4580-bebf-fdf47bee1735",
+        "chatSessionId": "sess_703efb25-594e-4aa9-8213-5d3689fadcd4",
+        "timestamp": 1796170781673
+      }
+    ],
+    "7.3 Write property tests for webcam classifier": [
+      {
+        "executionId": "6d4305a6-cf56-4580-bebf-fdf47bee1735",
+        "chatSessionId": "sess_703efb25-594e-4aa9-8213-5d3689fadcd4",
+        "timestamp": 1796171098971
+      }
+    ],
+    "8.2 Write integration test for extended weekly run orchestrator": [
+      {
+        "executionId": "6d4305a6-cf56-4580-bebf-fdf47bee1735",
+        "chatSessionId": "sess_703efb25-594e-4aa9-8213-5d3689fadcd4",
+        "timestamp": 1796171101815
+      }
+    ],
+    "9. Memory System": [
+      {
+        "executionId": "6d4305a6-cf56-4580-bebf-fdf47bee1735",
+        "chatSessionId": "sess_703efb25-594e-4aa9-8213-5d3689fadcd4",
+        "timestamp": 1796171104698
+      }
+    ],
+    "9.2 Write property tests for memory retrieval": [
+      {
+        "executionId": "6d4305a6-cf56-4580-bebf-fdf47bee1735",
+        "chatSessionId": "sess_703efb25-594e-4aa9-8213-5d3689fadcd4",
+        "timestamp": 1796171107500
+      }
+    ],
+    "9.4 Write property tests for preference deduplication and round-trip": [
+      {
+        "executionId": "6d4305a6-cf56-4580-bebf-fdf47bee1735",
+        "chatSessionId": "sess_703efb25-594e-4aa9-8213-5d3689fadcd4",
+        "timestamp": 1796171110337
+      }
+    ],
+    "10. LangGraph Chat Agent": [
+      {
+        "executionId": "6d4305a6-cf56-4580-bebf-fdf47bee1735",
+        "chatSessionId": "sess_703efb25-594e-4aa9-8213-5d3689fadcd4",
+        "timestamp": 1796171113081
       }
     ]
   }

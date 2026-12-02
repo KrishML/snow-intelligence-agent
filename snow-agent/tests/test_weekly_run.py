@@ -175,6 +175,10 @@ def _resort_row(
         "longitude": 11.0,
         "altitude_base_m": 1500,
         "altitude_peak_m": 2800,
+        "mid_altitude_m": None,
+        "village_altitude_m": None,
+        "season_open": None,
+        "season_close": None,
         "mode": mode,
         "nearest_airports": "INN",  # ARRAY(String) → stored as Text in SQLite mirror
         "piste_count": 50,
@@ -200,14 +204,14 @@ def _make_mock_client(
     """
     mock_client = AsyncMock()
 
-    async def _conditions(resort_id, lat, lon):
+    async def _conditions(resort_id, lat, lon, elevation=None):
         return ResortConditions(
             resort_id=resort_id,
             snow_depth_cm=snow_depth_cm,
             temperature_c=temp_c,
         )
 
-    async def _forecast(resort_id, lat, lon):
+    async def _forecast(resort_id, lat, lon, elevation=None):
         days = [
             ClientDayForecast(
                 date=date(2025, 1, i + 1),
@@ -219,7 +223,7 @@ def _make_mock_client(
         ]
         return ForecastData(resort_id=resort_id, days=days)
 
-    async def _reliability(resort_id, lat, lon, mode):
+    async def _reliability(resort_id, lat, lon, mode, month=None, elevation=None):
         return reliability
 
     mock_client.get_current_conditions.side_effect = _conditions
@@ -488,7 +492,7 @@ async def _pbt_ranking(n: int) -> None:
         depth_iter = iter(depths)
         base_mock = _make_mock_client()
 
-        async def _varying_conditions(resort_id, lat, lon):
+        async def _varying_conditions(resort_id, lat, lon, elevation=None):
             depth = next(depth_iter, 60.0)
             return ResortConditions(
                 resort_id=resort_id,

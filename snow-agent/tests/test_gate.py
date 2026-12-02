@@ -230,6 +230,98 @@ def test_rain_forecast_gate(mode: str, forecast: list[DayForecast]) -> None:
     assert result.reason == "rain_in_forecast"
 
 
+def test_gate_excludes_outside_season() -> None:
+    """T1.4: Resorts outside their operating season are excluded with 'outside_season'."""
+    result = apply_gate(
+        GateInput(
+            mode="sports",
+            snow_depth_cm=60.0,
+            has_open_run=True,
+            season_open="11-15",
+            season_close="04-30",
+            as_of_date=date(2025, 7, 15),  # mid-summer
+            forecast_days=_make_forecast(),
+        )
+    )
+    assert result.passed is False
+    assert result.reason == "outside_season"
+
+    # Within season passes
+    in_season_result = apply_gate(
+        GateInput(
+            mode="sports",
+            snow_depth_cm=60.0,
+            has_open_run=True,
+            season_open="11-15",
+            season_close="04-30",
+            as_of_date=date(2025, 1, 15),
+            forecast_days=_make_forecast(),
+        )
+    )
+    assert in_season_result.passed is True
+
+
+def test_tri_state_open_run_gate() -> None:
+    """T1.3: Tri-state open run gate: closed excludes, unknown flags and penalises, open passes."""
+    # Closed excludes
+    closed_res = apply_gate(
+        GateInput(
+            mode="sports",
+            snow_depth_cm=60.0,
+            open_run_status="closed",
+            as_of_date=date(2025, 1, 15),
+            forecast_days=_make_forecast(),
+        )
+    )
+    assert closed_res.passed is False
+    assert closed_res.reason == "no_open_run"
+
+    # Unknown passes with flag and penalty
+    unknown_res = apply_gate(
+        GateInput(
+            mode="sports",
+            snow_depth_cm=60.0,
+            open_run_status="unknown",
+            as_of_date=date(2025, 1, 15),
+            forecast_days=_make_forecast(),
+        )
+    )
+    assert unknown_res.passed is True
+    assert "unknown_open_run" in unknown_res.flags
+    assert unknown_res.score_penalty == 5
+
+    # Open passes with no flag and 0 penalty
+    open_res = apply_gate(
+        GateInput(
+            mode="sports",
+            snow_depth_cm=60.0,
+            open_run_status="open",
+            as_of_date=date(2025, 1, 15),
+            forecast_days=_make_forecast(),
+        )
+    )
+    assert open_res.passed is True
+    assert "unknown_open_run" not in open_res.flags
+    assert open_res.score_penalty == 0
+
+
+def test_near_miss_temperature_and_rain_logging() -> None:
+    """T1.5: Near miss temperature and rain are flagged for observability."""
+    # Temp within 1.0C of 3.0C threshold (e.g. 2.5C)
+    forecast = _make_forecast(temp_c=2.5, rain_mm=0.0)
+    res = apply_gate(
+        GateInput(
+            mode="sports",
+            snow_depth_cm=60.0,
+            has_open_run=True,
+            as_of_date=date(2025, 1, 15),
+            forecast_days=forecast,
+        )
+    )
+    assert res.passed is True
+    assert "near_miss_temp" in res.flags
+
+
 # ---------------------------------------------------------------------------
 # Property 4 — Warm Forecast Gate
 # Validates: Requirement 8.5
@@ -324,3 +416,95 @@ def test_gate_excludes_rain_forecast() -> None:
 
     assert result.passed is False
     assert result.reason == "rain_in_forecast"
+
+
+def test_gate_excludes_outside_season() -> None:
+    """T1.4: Resorts outside their operating season are excluded with 'outside_season'."""
+    result = apply_gate(
+        GateInput(
+            mode="sports",
+            snow_depth_cm=60.0,
+            has_open_run=True,
+            season_open="11-15",
+            season_close="04-30",
+            as_of_date=date(2025, 7, 15),  # mid-summer
+            forecast_days=_make_forecast(),
+        )
+    )
+    assert result.passed is False
+    assert result.reason == "outside_season"
+
+    # Within season passes
+    in_season_result = apply_gate(
+        GateInput(
+            mode="sports",
+            snow_depth_cm=60.0,
+            has_open_run=True,
+            season_open="11-15",
+            season_close="04-30",
+            as_of_date=date(2025, 1, 15),
+            forecast_days=_make_forecast(),
+        )
+    )
+    assert in_season_result.passed is True
+
+
+def test_tri_state_open_run_gate() -> None:
+    """T1.3: Tri-state open run gate: closed excludes, unknown flags and penalises, open passes."""
+    # Closed excludes
+    closed_res = apply_gate(
+        GateInput(
+            mode="sports",
+            snow_depth_cm=60.0,
+            open_run_status="closed",
+            as_of_date=date(2025, 1, 15),
+            forecast_days=_make_forecast(),
+        )
+    )
+    assert closed_res.passed is False
+    assert closed_res.reason == "no_open_run"
+
+    # Unknown passes with flag and penalty
+    unknown_res = apply_gate(
+        GateInput(
+            mode="sports",
+            snow_depth_cm=60.0,
+            open_run_status="unknown",
+            as_of_date=date(2025, 1, 15),
+            forecast_days=_make_forecast(),
+        )
+    )
+    assert unknown_res.passed is True
+    assert "unknown_open_run" in unknown_res.flags
+    assert unknown_res.score_penalty == 5
+
+    # Open passes with no flag and 0 penalty
+    open_res = apply_gate(
+        GateInput(
+            mode="sports",
+            snow_depth_cm=60.0,
+            open_run_status="open",
+            as_of_date=date(2025, 1, 15),
+            forecast_days=_make_forecast(),
+        )
+    )
+    assert open_res.passed is True
+    assert "unknown_open_run" not in open_res.flags
+    assert open_res.score_penalty == 0
+
+
+def test_near_miss_temperature_and_rain_logging() -> None:
+    """T1.5: Near miss temperature and rain are flagged for observability."""
+    # Temp within 1.0C of 3.0C threshold (e.g. 2.5C)
+    forecast = _make_forecast(temp_c=2.5, rain_mm=0.0)
+    res = apply_gate(
+        GateInput(
+            mode="sports",
+            snow_depth_cm=60.0,
+            has_open_run=True,
+            as_of_date=date(2025, 1, 15),
+            forecast_days=forecast,
+        )
+    )
+    assert res.passed is True
+    assert "near_miss_temp" in res.flags
