@@ -32,5 +32,6 @@ class UserPrefs(Base):
     budget_total_gbp: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
     email: Mapped[str | None] = mapped_column(String(254))
     telegram_chat_id: Mapped[str | None] = mapped_column(String(40))
+    onboarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), onupdate=func.now())

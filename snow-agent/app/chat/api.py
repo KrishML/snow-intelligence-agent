@@ -5,11 +5,14 @@ from __future__ import annotations
 import logging
 import uuid
 from typing import Annotated
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field
 
+from app.api_models import ChatTurn
+from app.auth import SESSION_COOKIE, session_user
 from app.auth import authenticated_user as _authenticated_user
 from app.auth import require_user
 from app.chat.session import ChatSession
@@ -18,6 +21,10 @@ from app.chat.store import SessionStoreError
 logger = logging.getLogger(__name__)
 router = APIRouter()
 chat_sessions = ChatSession()
+
+
+# Keep in step with the UI input limit.
+MAX_MESSAGE_CHARS = 2000
 
 
 class CreateSessionRequest(BaseModel):
@@ -48,22 +55,31 @@ async def chat_messages(websocket: WebSocket, session_id: str) -> None:
     await websocket.accept()
     authorization = websocket.headers.get("authorization", "")
     token = authorization[7:] if authorization.lower().startswith("bearer ") else None
-    if token is None:
-        try:
-            auth_message = await websocket.receive_json()
-        except (WebSocketDisconnect, ValueError):
-            await websocket.close(code=4401, reason="Authentication required")
+    cookie_user = session_user(websocket.cookies.get(SESSION_COOKIE)) if token is None else None
+    if cookie_user is not None:
+        # Browsers do not apply CORS to WebSockets, so refuse cross-origin cookie use.
+        origin = websocket.headers.get("origin")
+        if origin and urlsplit(origin).netloc != websocket.headers.get("host"):
+            await websocket.close(code=4403, reason="Cross-origin connection refused")
             return
-        token = (
-            auth_message.get("token")
-            if isinstance(auth_message, dict) and auth_message.get("type") == "auth"
-            else None
-        )
-    try:
-        user_id = _authenticated_user(token)
-    except HTTPException as exc:
-        await websocket.close(code=4401, reason=exc.detail)
-        return
+        user_id = cookie_user
+    else:
+        if token is None:
+            try:
+                auth_message = await websocket.receive_json()
+            except (WebSocketDisconnect, ValueError):
+                await websocket.close(code=4401, reason="Authentication required")
+                return
+            token = (
+                auth_message.get("token")
+                if isinstance(auth_message, dict) and auth_message.get("type") == "auth"
+                else None
+            )
+        try:
+            user_id = _authenticated_user(token)
+        except HTTPException as exc:
+            await websocket.close(code=4401, reason=exc.detail)
+            return
     try:
         owned = await chat_sessions.owns_session(session_id, user_id)
     except SessionStoreError:
@@ -83,6 +99,14 @@ async def chat_messages(websocket: WebSocket, session_id: str) -> None:
             if not isinstance(content, str) or not content.strip():
                 await websocket.send_json(
                     {"type": "error", "detail": "Message content must be non-empty text."}
+                )
+                continue
+            if len(content) > MAX_MESSAGE_CHARS:
+                await websocket.send_json(
+                    {
+                        "type": "error",
+                        "detail": f"Messages are limited to {MAX_MESSAGE_CHARS} characters.",
+                    }
                 )
                 continue
             async for item in chat_sessions.send_message(session_id, content):
@@ -107,6 +131,21 @@ async def chat_messages(websocket: WebSocket, session_id: str) -> None:
             {"type": "error", "detail": "Message processing failed."}
         )
         await websocket.close(code=1011, reason="Message processing failed")
+
+
+@router.get("/api/chat/session/{session_id}/history", response_model=list[ChatTurn])
+async def chat_history(
+    session_id: str,
+    user_id: Annotated[uuid.UUID, Depends(require_user)],
+) -> list[dict[str, str]]:
+    try:
+        if not await chat_sessions.owns_session(session_id, user_id):
+            raise HTTPException(status_code=404, detail="Unknown chat session.")
+        return await chat_sessions.history(session_id)
+    except SessionStoreError as exc:
+        raise HTTPException(
+            status_code=503, detail="Chat session store is unavailable."
+        ) from exc
 
 
 @router.post("/api/chat/session/{session_id}/end")

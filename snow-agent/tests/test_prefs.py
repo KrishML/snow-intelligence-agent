@@ -178,3 +178,22 @@ async def test_flight_tool_rejects_origin_outside_residence(monkeypatch):
 def test_registry_lookup_is_case_insensitive():
     assert get_city(" LONDON ").name == "London"
     assert get_city("nowhere") is None
+
+
+async def test_onboarding_starts_false_and_can_only_be_completed(client):
+    first = (await client.get("/api/user/prefs", headers=HEADERS)).json()
+    assert first["onboarded"] is False
+
+    done = await client.patch("/api/user/prefs", headers=HEADERS, json={"onboarded": True})
+    assert done.status_code == 200 and done.json()["onboarded"] is True
+
+    # Later edits and an attempt to undo it leave the user onboarded.
+    again = await client.patch("/api/user/prefs", headers=HEADERS, json={"onboarded": False, "mode": "tourism"})
+    assert again.json()["onboarded"] is True and again.json()["mode"] == "tourism"
+    assert (await client.get("/api/user/prefs", headers=HEADERS)).json()["onboarded"] is True
+    assert (await client.patch("/api/user/prefs", headers=HEADERS, json={"onboarded": None})).status_code == 422
+
+
+async def test_changing_a_preference_does_not_mark_the_user_onboarded(client):
+    patched = await client.patch("/api/user/prefs", headers=HEADERS, json={"mode": "tourism"})
+    assert patched.json()["onboarded"] is False

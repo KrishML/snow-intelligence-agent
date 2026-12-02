@@ -301,3 +301,88 @@ async def test_webcam_image_is_confined_to_snapshot_dir(
     assert (
         await client.get(f"/api/dashboard/webcams/{uuid.uuid4()}", headers=HEADERS)
     ).status_code == 404
+
+
+async def test_weekly_lists_excluded_resorts_with_reasons_and_forecast_days(client, factory):
+    good, rainy, unknown = _resort("Good"), _resort("Rainy"), _resort("Mystery")
+    run = _run()
+    good_score = _score(run, good, rank=1, total=80)
+    good_score.forecast_detail = {"days": [{"date": "2026-12-05", "temp_max_c": -2.0}]}
+    rainy_score = _score(run, rainy, rank=None, total=0, passed=False)
+    rainy_score.gate_failure_reason = "rain_in_forecast"
+    unknown_score = _score(run, unknown, rank=None, total=0, passed=False)
+    unknown_score.gate_failure_reason = "something_new"
+    await _seed(factory, [good, rainy, unknown, run, good_score, rainy_score, unknown_score])
+
+    body = (await client.get("/api/dashboard/weekly", headers=HEADERS)).json()
+
+    assert body["resorts"][0]["forecast_days"] == [
+        {"date": "2026-12-05", "temp_max_c": -2.0, "rain_sum_mm": None, "snowfall_sum_cm": None}
+    ]
+    by_name = {e["name"]: e for e in body["excluded"]}
+    assert by_name["Rainy"]["reason"] == "rain_in_forecast"
+    assert by_name["Rainy"]["reason_label"] == "Rain forecast"
+    assert by_name["Mystery"]["reason_label"] == "Did not meet the snow criteria"
+    assert "Good" not in by_name
+
+
+async def test_weekly_reports_progress_for_a_running_attempt(client, factory):
+    resorts = [_resort("A"), _resort("B"), _resort("Tourism Only", mode="tourism")]
+    done, running = _run(days_ago=7), _run(status="running")
+    await _seed(factory, [*resorts, done, running])
+
+    body = (await client.get("/api/dashboard/weekly", headers=HEADERS)).json()
+
+    assert body["latest_attempt"]["status"] == "running"
+    assert body["latest_attempt"]["resorts_total"] == 2
+    assert body["latest_attempt"]["resorts_checked"] is None
+
+
+async def test_resort_detail_for_a_ranked_resort(client, factory):
+    resort, run = _resort("Kitz"), _run()
+    score = _score(run, resort, rank=1, total=88)
+    score.forecast_detail = {
+        "days": [{"date": "2026-12-05", "temp_max_c": -2.0, "snowfall_sum_cm": 5.0}],
+        "historical": {"by_year": {"2024": 72.5, "2025": 60.0}},
+    }
+    cam = WebcamSnapshot(
+        id=uuid.uuid4(), weekly_run_id=run.id, resort_id=resort.id, captured_at=datetime.now(timezone.utc),
+        classification="snow_good", description="Fresh", file_path="x.png",
+    )
+    signal = QualitativeSignal(
+        id=uuid.uuid4(), weekly_run_id=run.id, resort_id=resort.id, source_type="reddit",
+        summary="Great powder", sentiment="positive", negative_keywords=["icy"],
+    )
+    await _seed(factory, [resort, run, score, cam, signal])
+
+    response = await client.get(f"/api/dashboard/resorts/{resort.id}", headers=HEADERS)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["outcome"] == "ranked" and body["rank"] == 1
+    assert body["score"]["total"] == 88
+    assert body["reliability_by_year"] == {"2024": 72.5, "2025": 60.0}
+    assert body["forecast_days"][0]["snowfall_sum_cm"] == 5.0
+    assert body["qualitative_sources"][0]["summary"] == "Great powder"
+    assert body["webcam_history"][0]["image_url"] == f"/api/dashboard/webcams/{cam.id}"
+    assert body["resort"]["name"] == "Kitz" and body["resort"]["has_webcam"] is True
+
+
+async def test_resort_detail_explains_exclusion_and_unscored_resorts(client, factory):
+    excluded, unscored, run = _resort("Rainy"), _resort("New"), _run()
+    score = _score(run, excluded, rank=None, total=0, passed=False)
+    score.gate_failure_reason = "rain_in_forecast"
+    await _seed(factory, [excluded, unscored, run, score])
+
+    out = (await client.get(f"/api/dashboard/resorts/{excluded.id}", headers=HEADERS)).json()
+    assert out["outcome"] == "excluded"
+    assert out["excluded_reason_label"] == "Rain forecast" and out["score"] is None and out["rank"] is None
+
+    never = (await client.get(f"/api/dashboard/resorts/{unscored.id}", headers=HEADERS)).json()
+    assert never["outcome"] == "not_scored" and never["forecast_days"] == [] and never["reliability_by_year"] == {}
+
+
+async def test_resort_detail_is_authenticated_and_404s(client):
+    missing = uuid.uuid4()
+    assert (await client.get(f"/api/dashboard/resorts/{missing}")).status_code == 401
+    assert (await client.get(f"/api/dashboard/resorts/{missing}", headers=HEADERS)).status_code == 404

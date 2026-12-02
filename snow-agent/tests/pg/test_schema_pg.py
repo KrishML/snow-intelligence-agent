@@ -14,7 +14,7 @@ from tests.factories import make_resort
 
 pytestmark = pytest.mark.pg
 
-HEAD = "0006"
+HEAD = "0009"
 EXPECTED_TABLES = {
     "resorts", "weekly_runs", "snow_scores", "qualitative_signals", "webcam_snapshots",
     "trip_plans", "user_prefs", "preference_embeddings", "trip_feedback_embeddings",

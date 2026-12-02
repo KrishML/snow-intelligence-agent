@@ -27,7 +27,7 @@ export function PreferencesBar({ prefs }: { prefs: Prefs }) {
 
   return (
     <section aria-label="Preferences" className="flex flex-wrap items-end gap-x-6 gap-y-3">
-      <div role="group" aria-label="Mode" className="inline-flex rounded border border-slate-300 bg-white">
+      <div role="group" aria-label="Mode" className="inline-flex rounded border border-line-strong bg-surface">
         {MODES.map((mode) => (
           <button
             key={mode.value}
@@ -36,7 +36,7 @@ export function PreferencesBar({ prefs }: { prefs: Prefs }) {
             disabled={patch.isPending}
             onClick={() => prefs.mode !== mode.value && patch.mutate({ mode: mode.value })}
             className={`px-3 py-1.5 text-sm ${
-              prefs.mode === mode.value ? "bg-sky-700 text-white" : "text-slate-700 hover:bg-slate-100"
+              prefs.mode === mode.value ? "bg-primary text-on-primary" : "text-ink-soft hover:bg-surface-muted"
             }`}
           >
             {mode.label}
@@ -44,12 +44,12 @@ export function PreferencesBar({ prefs }: { prefs: Prefs }) {
         ))}
       </div>
 
-      <label className="flex flex-col text-xs font-medium text-slate-600">
+      <label className="flex flex-col text-xs font-medium text-muted">
         Home city
         <select
           value={prefs.residence_city}
           onChange={(event) => patch.mutate({ residence_city: event.target.value })}
-          className="mt-1 rounded border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900"
+          className="mt-1 rounded border border-line-strong bg-surface px-2 py-1.5 text-sm text-ink"
         >
           {cities.length === 0 && <option>{prefs.residence_city}</option>}
           {cities.map((c) => (
@@ -60,7 +60,7 @@ export function PreferencesBar({ prefs }: { prefs: Prefs }) {
         </select>
       </label>
 
-      <fieldset className="flex flex-col text-xs font-medium text-slate-600">
+      <fieldset className="flex flex-col text-xs font-medium text-muted">
         <legend>Departure airports</legend>
         <div className="mt-1 flex flex-wrap gap-1.5">
           {(city?.airports ?? prefs.preferred_airports).map((code) => (
@@ -68,8 +68,8 @@ export function PreferencesBar({ prefs }: { prefs: Prefs }) {
               key={code}
               className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs ${
                 prefs.preferred_airports.includes(code)
-                  ? "border-sky-700 bg-sky-50 text-sky-900"
-                  : "border-slate-300 bg-white text-slate-600"
+                  ? "border-primary bg-info-soft text-info-ink"
+                  : "border-line-strong bg-surface text-muted"
               }`}
             >
               <input
@@ -84,7 +84,7 @@ export function PreferencesBar({ prefs }: { prefs: Prefs }) {
         </div>
       </fieldset>
 
-      <label className="flex flex-col text-xs font-medium text-slate-600">
+      <label className="flex flex-col text-xs font-medium text-muted">
         Budget (£)
         <input
           inputMode="decimal"
@@ -96,12 +96,12 @@ export function PreferencesBar({ prefs }: { prefs: Prefs }) {
               patch.mutate({ budget_total_gbp: next });
             }
           }}
-          className="mt-1 w-28 rounded border border-slate-300 px-2 py-1.5 text-sm text-slate-900"
+          className="mt-1 w-28 rounded border border-line-strong px-2 py-1.5 text-sm text-ink"
         />
       </label>
 
       {patch.isError && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-danger">
           {patch.error.message}
         </p>
       )}

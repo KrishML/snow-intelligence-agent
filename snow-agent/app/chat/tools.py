@@ -23,7 +23,7 @@ from app.db.models.trip_plan import TripPlan
 from app.db.models.webcam_snapshot import WebcamSnapshot
 from app.db.models.weekly_run import WeeklyRun
 from app.db.session import AsyncSessionLocal
-from app.plans.service import dispatch_plan, offer_total_gbp, plan_payload
+from app.plans.service import dispatch_plan, next_plan_number, offer_total_gbp, plan_payload
 from app.prefs.registry import get_city
 from app.prefs.service import Preferences, default_preferences
 from app.settings import settings
@@ -403,6 +403,7 @@ def create_chat_tools(
             plan = TripPlan(
                 id=uuid.uuid4(),
                 user_id=user_id,
+                plan_number=await next_plan_number(session, user_id),
                 session_id=session_id,
                 resort_id=resort.id,
                 outbound_date=outbound_date,

@@ -175,6 +175,23 @@ class WeeklyRunOrchestrator:
             uuid.UUID, tuple[ResortConditions, ForecastData, float, int]
         ] = {}
 
+        progress_lock = asyncio.Lock()
+        checked = 0
+
+        async def record_progress() -> None:
+            """Best-effort live count for the dashboard; never fails the run."""
+            nonlocal checked
+            async with progress_lock:
+                checked += 1
+                try:
+                    async with AsyncSessionLocal() as session:
+                        run = await session.get(WeeklyRun, run_id)
+                        if run is not None:
+                            run.resorts_checked = checked
+                            await session.commit()
+                except Exception:  # pylint: disable=broad-except
+                    logger.warning("Could not record progress for run %s", run_id, exc_info=True)
+
         async with OpenMeteoClient(semaphore=sem) as client:
 
             async def fetch_one(
@@ -197,6 +214,8 @@ class WeeklyRunOrchestrator:
                     return resort.id, (conditions, forecast, reliability, elevation)
                 except OpenMeteoFetchError as exc:
                     return resort.id, exc
+                finally:
+                    await record_progress()
 
             raw_results = await asyncio.gather(
                 *[fetch_one(r) for r in resorts],
@@ -489,7 +508,7 @@ class WeeklyRunOrchestrator:
             run = await session.get(WeeklyRun, run_id)
             if run is not None:
                 run.status = "complete"
-                run.resorts_checked = len(fetch_results)
+                run.resorts_checked = len(resorts)
                 run.resorts_passed = len(passing)
                 run.completed_at = datetime.now(timezone.utc).replace(tzinfo=None)
                 if error_log:

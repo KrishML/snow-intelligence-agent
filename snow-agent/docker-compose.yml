@@ -1,6 +1,8 @@
 services:
   app:
     build: .
+    # Published for local development (the Vite dev proxy targets it). Remove in
+    # production: --forwarded-allow-ips below trusts X-Forwarded-For from any peer.
     ports:
       - "8000:8000"
     env_file: .env
@@ -12,7 +14,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --proxy-headers --forwarded-allow-ips='*'"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/ready', timeout=3)"]
       interval: 15s
@@ -20,6 +22,22 @@ services:
       retries: 5
       start_period: 30s
     networks: [chat_net]
+
+  # Single public entry point: serves the built UI and proxies /api and /booking.
+  # It reaches `app` over chat_net and `booking` over edge_net, so `app` and
+  # `booking` still share no network. Set SITE_ADDRESS to a domain for automatic HTTPS, and keep
+  # SESSION_COOKIE_SECURE=true for that. Over plain HTTP, set it to false.
+  web:
+    build: ./frontend
+    ports:
+      - "8080:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    depends_on:
+      app:
+        condition: service_healthy
+    networks: [chat_net, edge_net]
 
   # Isolated from `app`: different image, different env file, and no shared network,
   # so the chat container has no route to this one.
@@ -44,7 +62,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
-    networks: [booking_net]
+    networks: [booking_net, edge_net]
 
   redis:
     image: redis:7-alpine
@@ -79,6 +97,8 @@ services:
 networks:
   chat_net:
   booking_net:
+  # Only the web proxy and the booking service; keeps booking reachable from the proxy alone.
+  edge_net:
 
 volumes:
   postgres_data:

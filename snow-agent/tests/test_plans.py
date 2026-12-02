@@ -382,6 +382,54 @@ async def test_cancel_plan_and_refuse_booked(client, factory):
         assert (await session.get(TripPlan, booked.id)).status == "booked"
 
 
+async def test_plans_filter_by_status_and_tool_assigns_plan_number(client, factory, travel):
+    resort = await _gated_resort(factory)
+    created = await _tool(_state(), "create_plan_artifact").ainvoke(_plan_args(resort))
+    cancelled = _plan(resort, status="cancelled")
+    cancelled.plan_number = 7
+    await _seed(factory, cancelled)
+
+    drafts = (await client.get("/api/plans?status=draft", headers=HEADERS)).json()
+    assert [p["id"] for p in drafts] == [created["plan_id"]]
+    assert drafts[0]["plan_number"] == 1
+    assert (await client.get("/api/plans?status=bogus", headers=HEADERS)).status_code == 422
+
+
+async def test_fork_creates_numbered_draft_and_leaves_original(client, factory):
+    resort = make_resort()
+    booked = _plan(resort, status="booked")
+    booked.plan_number = 3
+    foreign = _plan(resort, user=OTHER)
+    await _seed(factory, resort, booked, foreign)
+
+    response = await client.post(f"/api/plans/{booked.id}/fork", headers=HEADERS)
+
+    assert response.status_code == 201
+    fork = response.json()
+    assert fork["status"] == "draft" and fork["plan_number"] == 4
+    assert fork["forked_from_id"] == str(booked.id)
+    assert fork["total_estimated_gbp"] == "420.00"
+    async with factory() as session:
+        assert (await session.get(TripPlan, booked.id)).status == "booked"
+    assert (await client.post(f"/api/plans/{foreign.id}/fork", headers=HEADERS)).status_code == 404
+
+
+async def test_compare_reports_differing_fields_and_enforces_ownership(client, factory):
+    resort = make_resort()
+    a, b = _plan(resort), _plan(resort, status="cancelled")
+    b.total_estimated_gbp = Decimal("500.00")
+    foreign = _plan(resort, user=OTHER)
+    await _seed(factory, resort, a, b, foreign)
+
+    ok = await client.get(f"/api/plans/compare?ids={a.id}&ids={b.id}", headers=HEADERS)
+    assert ok.status_code == 200
+    assert ok.json()["differing_fields"] == ["total_estimated_gbp", "status"]
+    assert [p["id"] for p in ok.json()["plans"]] == [str(a.id), str(b.id)]
+    for query in (f"ids={a.id}&ids={foreign.id}", f"ids={a.id}&ids={a.id}", f"ids={a.id}"):
+        response = await client.get(f"/api/plans/compare?{query}", headers=HEADERS)
+        assert response.status_code in (404, 422), query
+
+
 # --- delivery ------------------------------------------------------------------------
 
 PAYLOAD = {
@@ -491,7 +539,10 @@ async def test_stream_emits_plan_card_tool_calls_and_never_leaks_tool_output():
         session,
         ToolMessage(content="boom", name="create_plan_artifact", tool_call_id="3", status="error"),
     )
-    assert other_tool == [] and errored == []
+    # Provenance never carries the tool output itself.
+    assert len(other_tool) == 1 and other_tool[0]["source"] == "live"
+    assert "secret" not in json.dumps(other_tool)
+    assert errored == []
 
     call = AIMessageChunk(
         content="",

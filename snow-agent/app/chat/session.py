@@ -12,6 +12,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from app.chat.agent import build_chat_graph
 from app.chat.memory import MemorySystem
+from app.chat.provenance import RunAsOfLoader, latest_run_as_of, tool_provenance
 from app.chat.store import SessionStore
 from app.plans.service import load_plan_payload
 from app.prefs.service import PrefsService
@@ -28,12 +29,14 @@ class ChatSession:
         prefs_service: PrefsService | None = None,
         store: SessionStore | None = None,
         plan_loader=load_plan_payload,
+        run_as_of_loader: RunAsOfLoader = latest_run_as_of,
     ) -> None:
         self._memory = memory_system or MemorySystem()
         self._graph_builder = graph_builder
         self._prefs = prefs_service or PrefsService()
         self._store = store or SessionStore()
         self._plan_loader = plan_loader
+        self._run_as_of = run_as_of_loader
         self._graphs: dict[str, Any] = {}
         self._locks: dict[str, asyncio.Lock] = {}
 
@@ -116,6 +119,16 @@ class ChatSession:
                 plan = await self._load_plan_card(chunk.content, user_id)
                 if plan is not None:
                     yield {"type": "plan_card", "plan": plan}
+                return
+            provenance = await tool_provenance(
+                chunk.name,
+                chunk.content,
+                errored=chunk.status == "error",
+                mode_loader=lambda: self._mode_for(user_id),
+                run_as_of=self._run_as_of,
+            )
+            if provenance is not None:
+                yield provenance
             return
         if not isinstance(chunk, AIMessage):
             return
@@ -129,6 +142,19 @@ class ChatSession:
             for part in content:
                 if isinstance(part, dict) and isinstance(part.get("text"), str):
                     yield part["text"]
+
+    async def _mode_for(self, user_id: uuid.UUID) -> str:
+        return (await self._prefs.get(user_id)).mode
+
+    async def history(self, session_id: str) -> list[dict[str, str]]:
+        """Completed user and assistant turns, for restoring the UI after a reload."""
+        turns: list[dict[str, str]] = []
+        for message in await self._store.load_messages(session_id):
+            if isinstance(message, (HumanMessage, AIMessage)) and isinstance(message.content, str):
+                if message.content.strip():
+                    role = "user" if isinstance(message, HumanMessage) else "assistant"
+                    turns.append({"role": role, "content": message.content})
+        return turns
 
     async def _load_plan_card(
         self, content: Any, user_id: uuid.UUID

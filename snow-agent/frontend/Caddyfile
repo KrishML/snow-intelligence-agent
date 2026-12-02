@@ -1,0 +1,36 @@
+# One origin for the UI, the API and the booking service: no CORS, and booking
+# traffic stays out of the chat service. SITE_ADDRESS defaults to plain HTTP on :80;
+# set it to a domain name and Caddy obtains a TLS certificate automatically.
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://js.stripe.com; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.stripe.com; frame-src https://js.stripe.com https://hooks.stripe.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; report-uri /api/csp-report"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# API and chat WebSocket go to the app; Caddy proxies WebSocket upgrades automatically.
+	handle /api/* {
+		reverse_proxy {$APP_UPSTREAM:app:8000}
+	}
+
+	handle /booking/* {
+		reverse_proxy {$BOOKING_UPSTREAM:booking:8001}
+	}
+
+	handle {
+		root * /srv
+		# Hashed assets never change, so they can be cached forever.
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		# The HTML shell must always be revalidated so a release is picked up at once.
+		@shell not path /assets/*
+		header @shell Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

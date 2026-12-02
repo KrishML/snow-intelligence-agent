@@ -7,7 +7,7 @@ import uuid
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.resort import Resort
@@ -38,11 +38,22 @@ def offer_total_gbp(option: dict[str, Any] | None) -> Decimal | None:
     return value if value.is_finite() and value >= 0 else None
 
 
+async def next_plan_number(session: AsyncSession, user_id: uuid.UUID | None) -> int:
+    """Next per-user plan number; the unique index rejects a concurrent duplicate."""
+    query = select(func.max(TripPlan.plan_number))
+    query = query.where(
+        TripPlan.user_id.is_(None) if user_id is None else TripPlan.user_id == user_id
+    )
+    return ((await session.execute(query)).scalar_one() or 0) + 1
+
+
 def plan_payload(plan: TripPlan, resort_name: str | None) -> dict[str, Any]:
     flight = offer_total_gbp(plan.flight_option)
     hotel = offer_total_gbp(plan.hotel_option)
     return {
         "id": str(plan.id),
+        "plan_number": plan.plan_number,
+        "forked_from_id": str(plan.forked_from_id) if plan.forked_from_id else None,
         "session_id": plan.session_id,
         "resort_id": str(plan.resort_id),
         "resort_name": resort_name,

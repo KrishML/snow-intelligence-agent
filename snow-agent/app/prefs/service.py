@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -34,6 +35,7 @@ class Preferences:
     budget_total_gbp: Decimal | None = None
     email: str | None = None
     telegram_chat_id: str | None = None
+    onboarded: bool = False
 
     @property
     def origin_airport(self) -> str:
@@ -63,6 +65,7 @@ def _from_row(row: UserPrefs) -> Preferences:
         budget_total_gbp=row.budget_total_gbp,
         email=row.email,
         telegram_chat_id=row.telegram_chat_id,
+        onboarded=row.onboarded_at is not None,
     )
 
 
@@ -95,6 +98,8 @@ class PrefsService:
             row.budget_total_gbp = updated.budget_total_gbp
             row.email = updated.email
             row.telegram_chat_id = updated.telegram_chat_id
+            if updated.onboarded and row.onboarded_at is None:
+                row.onboarded_at = datetime.now(timezone.utc)
             await session.commit()
         return updated
 
@@ -109,6 +114,8 @@ class PrefsService:
     def _apply(current: Preferences, changes: dict[str, Any]) -> Preferences:
         data = dict(vars(current))
         data.update(changes)
+        # Onboarding is one-way: it can be completed but not undone.
+        data["onboarded"] = current.onboarded or bool(changes.get("onboarded"))
 
         city = get_city(data["residence_city"])
         if city is None:

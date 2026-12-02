@@ -61,7 +61,15 @@ jobs:
           cache: npm
           cache-dependency-path: snow-agent/frontend/package-lock.json
       - run: npm ci
+      - name: Generated API types are current (run `npm run gen:api` after `python -m scripts.export_openapi`)
+        run: |
+          npm --prefix tools/codegen ci
+          npm run check:api
       - run: npx tsc -b
       - run: npx vitest run
-      - run: npx playwright install --with-deps chromium
+      - name: Production build stays within the first-load budget
+        run: |
+          npm run build
+          npm run check:bundle
+      - run: npx playwright install --with-deps chromium webkit
       - run: npx playwright test

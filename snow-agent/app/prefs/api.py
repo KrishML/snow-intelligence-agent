@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from redis.exceptions import RedisError
 
+from app.api_models import City, Prefs, TelegramLink
 from app.auth import require_user
 from app.chat.store import create_redis_client
 from app.prefs.registry import list_cities
@@ -41,6 +42,7 @@ class PrefsPatch(BaseModel):
     budget_total_gbp: Decimal | None = Field(default=None, ge=0, le=1_000_000)
     email: str | None = Field(default=None, max_length=254)
     telegram_chat_id: str | None = None
+    onboarded: bool | None = None
 
     @field_validator("preferred_airports", "excluded_airlines")
     @classmethod
@@ -67,7 +69,7 @@ class PrefsPatch(BaseModel):
         return value
 
 
-_NON_NULLABLE = {"residence_city", "preferred_airports", "excluded_airlines", "mode"}
+_NON_NULLABLE = {"residence_city", "preferred_airports", "excluded_airlines", "mode", "onboarded"}
 
 
 def prefs_response(prefs: Preferences) -> dict[str, Any]:
@@ -83,17 +85,18 @@ def prefs_response(prefs: Preferences) -> dict[str, Any]:
         ),
         "email": prefs.email,
         "telegram_chat_id": prefs.telegram_chat_id,
+        "onboarded": prefs.onboarded,
     }
 
 
-@router.get("/api/user/prefs")
+@router.get("/api/user/prefs", response_model=Prefs)
 async def get_prefs(
     user_id: Annotated[uuid.UUID, Depends(require_user)],
 ) -> dict[str, Any]:
     return prefs_response(await PrefsService().get(user_id))
 
 
-@router.patch("/api/user/prefs")
+@router.patch("/api/user/prefs", response_model=Prefs)
 async def patch_prefs(
     body: PrefsPatch,
     user_id: Annotated[uuid.UUID, Depends(require_user)],
@@ -111,7 +114,7 @@ async def patch_prefs(
     return prefs_response(prefs)
 
 
-@router.post("/api/user/telegram-link")
+@router.post("/api/user/telegram-link", response_model=TelegramLink)
 async def create_telegram_link(
     user_id: Annotated[uuid.UUID, Depends(require_user)],
 ) -> dict[str, Any]:
@@ -123,7 +126,7 @@ async def create_telegram_link(
     return {"code": code, "expires_in_seconds": TTL_SECONDS}
 
 
-@router.get("/api/user/cities")
+@router.get("/api/user/cities", response_model=list[City])
 async def list_residence_cities(
     user_id: Annotated[uuid.UUID, Depends(require_user)],
 ) -> list[dict[str, Any]]:

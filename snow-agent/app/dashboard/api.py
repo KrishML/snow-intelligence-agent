@@ -9,6 +9,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from fastapi.responses import Response
 
+from app.api_models import ResortDetail, Weekly
 from app.auth import require_admin, require_user
 from app.dashboard import service
 from app.db.session import AsyncSessionLocal
@@ -20,7 +21,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-@router.get("/api/dashboard/weekly")
+@router.get("/api/dashboard/weekly", response_model=Weekly)
 async def dashboard_weekly(
     user_id: Annotated[uuid.UUID, Depends(require_user)],
 ) -> dict[str, Any]:
@@ -38,11 +39,24 @@ async def dashboard_resorts(
         return await service.list_resorts(session, None if mode == "all" else mode)
 
 
+@router.get("/api/dashboard/resorts/{resort_id}", response_model=ResortDetail)
+async def dashboard_resort_detail(
+    resort_id: uuid.UUID,
+    user_id: Annotated[uuid.UUID, Depends(require_user)],
+) -> dict[str, Any]:
+    prefs = await PrefsService().get(user_id)
+    async with AsyncSessionLocal() as session:
+        detail = await service.resort_detail(session, resort_id, prefs.mode)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="Resort not found.")
+    return detail
+
+
 @router.get("/api/dashboard/webcams/{snapshot_id}")
 async def dashboard_webcam_image(
     snapshot_id: uuid.UUID,
     user_id: Annotated[uuid.UUID, Depends(require_user)],
-) -> FileResponse:
+) -> Response:
     async with AsyncSessionLocal() as session:
         snapshot = await service.get_webcam_snapshot(session, snapshot_id)
     if snapshot is None or not snapshot.file_path:

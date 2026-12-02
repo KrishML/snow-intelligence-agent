@@ -16,6 +16,7 @@ const weekly = (over: Partial<Weekly>): Weekly => ({
   partial_failure: false,
   errors: {},
   resorts: [],
+  excluded: [],
   ...over,
 });
 
@@ -33,6 +34,8 @@ describe("StatusBanners", () => {
           errors: { a: "x", b: "y" },
           latest_attempt: {
             id: "1",
+            resorts_checked: null,
+            resorts_passed: null,
             status: "failed",
             mode: "sports",
             run_date: "2026-11-20",
@@ -57,6 +60,8 @@ describe("StatusBanners", () => {
 describe("PlanCard", () => {
   const plan: Plan = {
     id: "p",
+    plan_number: 1,
+    forked_from_id: null,
     session_id: "s",
     resort_id: "r",
     resort_name: "Zermatt",
@@ -64,6 +69,10 @@ describe("PlanCard", () => {
     return_date: "2026-12-06",
     flight_option: { price: { currency: "GBP", grandTotal: "123.40" } },
     hotel_option: null,
+    flight_total_gbp: null,
+    hotel_total_gbp: null,
+    delivery_errors: null,
+    updated_at: null,
     total_estimated_gbp: null,
     session_notes: null,
     status: "draft",

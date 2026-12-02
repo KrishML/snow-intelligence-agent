@@ -7,6 +7,8 @@ import logging
 import sys
 from datetime import datetime, timezone
 
+from app.request_id import request_id_var
+
 _RESERVED = set(vars(logging.makeLogRecord({}))) | {"message", "asctime"}
 
 
@@ -18,6 +20,9 @@ class JsonFormatter(logging.Formatter):
             "logger": record.name,
             "message": record.getMessage(),
         }
+        request_id = request_id_var.get()
+        if request_id:
+            entry["request_id"] = request_id
         # Anything passed via ``extra=`` becomes a structured field (e.g. run_id).
         entry.update({k: v for k, v in vars(record).items() if k not in _RESERVED})
         if record.exc_info:

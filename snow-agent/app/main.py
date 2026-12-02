@@ -4,8 +4,10 @@ from typing import AsyncGenerator
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
+from app.auth_api import router as auth_router
 from app.chat.api import router as chat_router
 from app.chat.store import create_redis_client
+from app.csp_report import router as csp_router
 from app.dashboard.api import router as dashboard_router
 from app.db.session import engine
 from app.delivery.telegram_commands import build_application as build_telegram_application
@@ -15,6 +17,8 @@ from app.logging_config import configure_logging
 from app.plans.api import router as plans_router
 from app.prefs.api import router as prefs_router
 from app.readiness import database_check, run_checks
+from app.request_id import RequestIdMiddleware
+from app.runtime_config import router as config_router
 from app.scheduler.jobs import create_scheduler
 from app.settings import settings
 
@@ -56,10 +60,14 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+app.add_middleware(RequestIdMiddleware)
+app.include_router(auth_router)
 app.include_router(chat_router)
 app.include_router(prefs_router)
 app.include_router(dashboard_router)
 app.include_router(plans_router)
+app.include_router(config_router)
+app.include_router(csp_router)
 
 
 @app.get("/health", tags=["ops"])

@@ -13,6 +13,15 @@ class Settings(BaseSettings):
     # ── Application ───────────────────────────────────────────────────────────
     default_mode: Literal["sports", "tourism"] = "sports"
     api_bearer_token: str = ""
+    # Browser sessions: signed httpOnly cookie. Empty secret falls back to the API token.
+    session_secret: str = ""
+    session_ttl_seconds: int = 8 * 3600
+    # Browsers only send Secure cookies over HTTPS (localhost excepted); set false for plain-HTTP dev.
+    session_cookie_secure: bool = True
+    login_max_failures: int = 5
+    login_window_seconds: int = 60
+    # Surfaced to the UI as a feature flag; the booking service has its own kill switch.
+    booking_enabled: bool = False
     default_user_id: uuid.UUID = uuid.UUID("00000000-0000-0000-0000-000000000001")
     admin_user_ids: list[uuid.UUID] = [uuid.UUID("00000000-0000-0000-0000-000000000001")]
 
@@ -71,6 +80,7 @@ class Settings(BaseSettings):
     # ── Delivery ──────────────────────────────────────────────────────────────
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
+    telegram_bot_username: str = ""
     sendgrid_api_key: str = ""
     sendgrid_from_email: str = "reports@snow-agent.io"
     delivery_email_address: str = ""

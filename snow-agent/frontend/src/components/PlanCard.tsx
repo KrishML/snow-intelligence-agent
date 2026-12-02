@@ -4,7 +4,7 @@ import { gbp, offerTotalGbp } from "../lib/format";
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-4 text-sm">
-      <dt className="text-slate-600">{label}</dt>
+      <dt className="text-muted">{label}</dt>
       <dd className="font-medium tabular-nums">{value}</dd>
     </div>
   );
@@ -17,10 +17,10 @@ export function PlanCard({ plan, onCancel }: { plan: Plan; onCancel?: () => void
   const deliveryErrors = Object.entries(plan.delivery_errors ?? {});
 
   return (
-    <article aria-label="Trip plan" className="rounded-lg border border-sky-200 bg-sky-50 p-4">
+    <article aria-label="Trip plan" className="rounded-lg border border-info-edge bg-info-soft p-4">
       <header className="mb-2 flex items-center justify-between">
         <h3 className="font-semibold">{plan.resort_name ?? "Selected resort"}</h3>
-        <span className="rounded bg-white px-2 py-0.5 text-xs font-medium uppercase text-slate-600">
+        <span className="rounded bg-surface px-2 py-0.5 text-xs font-medium uppercase text-muted">
           {plan.status}
         </span>
       </header>
@@ -31,15 +31,17 @@ export function PlanCard({ plan, onCancel }: { plan: Plan; onCancel?: () => void
         <Row label="Estimated total" value={gbp(total)} />
       </dl>
       {deliveryErrors.length > 0 && (
-        <p role="alert" className="mt-2 text-xs text-amber-800">
+        <p role="alert" className="mt-2 text-xs text-warning-ink-soft">
           Not delivered via {deliveryErrors.map(([channel]) => channel).join(", ")}.
         </p>
       )}
-      <p className="mt-3 text-xs text-slate-600">
-        This is a draft plan. No booking or payment has been made.
-      </p>
+      {plan.status === "draft" && (
+        <p className="mt-3 text-xs text-muted">
+          This is a draft plan. No booking or payment has been made.
+        </p>
+      )}
       {onCancel && plan.status === "draft" && (
-        <button onClick={onCancel} className="mt-2 text-xs text-red-700 underline">
+        <button onClick={onCancel} className="mt-2 text-xs text-danger underline">
           Cancel plan
         </button>
       )}
